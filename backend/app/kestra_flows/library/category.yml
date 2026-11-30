@@ -1,0 +1,25 @@
+id: category
+namespace: forgesre
+description: "ForgeSRE step: set the incident's category (lowercase letters, digits, '.', '_', '-')."
+inputs:
+  - id: callback
+    type: STRING
+  - id: number
+    type: STRING
+  - id: category
+    type: STRING
+  - id: reason
+    type: STRING
+    defaults: ""
+  - id: automation
+    type: STRING
+    defaults: kestra
+tasks:
+  - id: post
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ inputs.callback }}/incidents/{{ inputs.number }}/category"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('FORGESRE_TOKEN') }}"
+    body: "{{ {'category': inputs.category, 'reason': inputs.reason, 'automation': inputs.automation} | toJson }}"

@@ -1,0 +1,33 @@
+id: forgeai
+namespace: forgesre
+description: >-
+  ForgeSRE step: ForgeAI (the local model) answers about the incident with a skill. ForgeSRE runs it in
+  the background and writes the answer on the incident as a note; with categories, the answer's
+  "Category:" line sets the incident's category. Does not wait for the answer.
+inputs:
+  - id: callback
+    type: STRING
+  - id: number
+    type: STRING
+  - id: skill
+    type: STRING
+    defaults: exchange-triage
+  - id: question
+    type: STRING
+    defaults: "What is most likely wrong, and what should the operator check first?"
+  - id: categories
+    type: STRING
+    defaults: ""
+    description: comma-separated, for example transport,database,certificate,disk,auth,external,noise
+  - id: automation
+    type: STRING
+    defaults: kestra
+tasks:
+  - id: post
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ inputs.callback }}/incidents/{{ inputs.number }}/forgeai"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('FORGESRE_TOKEN') }}"
+    body: "{{ {'skill': inputs.skill, 'question': inputs.question, 'categories': inputs.categories, 'automation': inputs.automation} | toJson }}"

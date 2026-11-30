@@ -1,0 +1,23 @@
+id: note
+namespace: forgesre
+description: "ForgeSRE step: add a note to an incident, signed automation:<automation>."
+inputs:
+  - id: callback
+    type: STRING
+    description: forgesre.callback from the webhook body
+  - id: number
+    type: STRING
+  - id: text
+    type: STRING
+  - id: automation
+    type: STRING
+    defaults: kestra
+tasks:
+  - id: post
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ inputs.callback }}/incidents/{{ inputs.number }}/note"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('FORGESRE_TOKEN') }}"
+    body: "{{ {'text': inputs.text, 'automation': inputs.automation} | toJson }}"

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hmac
+import re
 import time
 from datetime import timedelta
 from typing import Any
@@ -142,6 +143,33 @@ def automations_delete(automation_id: int, db: Session = Depends(get_db), user: 
     return {"deleted": automation_id}
 
 
+@router.get("/automations/library")
+def automations_library(db: Session = Depends(get_db), user: User = Depends(_require("read_incidents"))) -> dict[str, Any]:
+    """Viewer: ForgeSRE's steps and templates for Kestra, and how the last sync went."""
+    from app.automation_library import SYNC_KIND, flows, templates
+    from app.models import Job
+
+    last = db.query(Job).filter(Job.kind == SYNC_KIND).order_by(Job.id.desc()).first()
+    return {"steps": [{k: f[k] for k in ("namespace", "id", "description")} for f in flows() if f["kind"] == "library"],
+            "templates": templates(),
+            "last_sync": None if last is None else {"job": last.id, "status": last.status, "error": last.error or "",
+                                                    "at": last.created_at.isoformat() if last.created_at else None,
+                                                    "result": (last.payload or {}).get("result")}}
+
+
+@router.post("/automations/sync")
+def automations_sync(db: Session = Depends(get_db), user: User = Depends(_require("write_play"))) -> dict[str, Any]:
+    """Engineer: queue putting ForgeSRE's steps and templates into Kestra (background job, Kestra API)."""
+    from app.automation_library import SYNC_KIND
+    from app.jobs import enqueue
+
+    if not settings.automation_enabled:
+        raise HTTPException(status_code=409, detail="automations are off (./forgesre optional enable automation)")
+    job = enqueue(db, SYNC_KIND, "kestra", object_type="automation", payload={"actor": user.email})
+    audit(db, "automation.sync", user.email, "automation", "kestra", data={}, commit=True)
+    return {"job": job.id if job else None}
+
+
 @router.get("/automations/{automation_id}/events")
 def automations_events(automation_id: int, limit: int = 50, db: Session = Depends(get_db),
                        user: User = Depends(_require("read_incidents"))) -> dict[str, Any]:
@@ -227,6 +255,38 @@ def engine_result(event_id: int, body: ResultBody, request: Request, db: Session
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     _log(request, "ok", 200, f"event {event_id} {row.status}")
     return automation.event_dict(row)
+
+
+class ForgeAiBody(BaseModel):
+    skill: str = Field(default="exchange-triage", pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    question: str = Field(default="", max_length=1000)
+    categories: str = Field(default="", max_length=500)
+    automation: str = Field(default="", max_length=128)
+
+
+@router.post("/automation/incidents/{number}/forgeai")
+def engine_forgeai(number: str, body: ForgeAiBody, request: Request, db: Session = Depends(get_db), _: str = Depends(_engine)) -> dict[str, Any]:
+    """Queue ForgeAI (local model only) on the incident with a skill; the answer becomes a note and,
+    with categories, may set the category. Returns at once: the model can take minutes."""
+    from app.jobs import enqueue
+    from app.models import ForgeAiSkill
+
+    incident = _incident(db, number)
+    if not (settings.ai_enabled and settings.llm_url):
+        raise HTTPException(status_code=409, detail="ForgeAI's local model is off")
+    from app.forgeai import seed_skills
+
+    seed_skills(db)
+    if db.query(ForgeAiSkill).filter_by(slug=body.skill).first() is None:
+        raise HTTPException(status_code=404, detail=f"no ForgeAI skill {body.skill}")
+    categories = [c.strip() for c in body.categories.split(",") if c.strip()]
+    if any(not re.match(CATEGORY_RE, c) for c in categories):
+        raise HTTPException(status_code=422, detail="categories: lowercase letters, digits, '.', '_', '-'")
+    job = enqueue(db, "automation_forgeai", f"{incident.id}:{body.skill}", object_type="incident",
+                  payload={"incident_id": incident.id, "skill": body.skill, "question": body.question,
+                           "categories": categories, "automation": body.automation})
+    _log(request, "ok", 200, f"forgeai {body.skill} on {number}")
+    return {"queued": job.id if job else None}
 
 
 @router.get("/automation/loki")

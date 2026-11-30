@@ -1,0 +1,26 @@
+id: loki
+namespace: forgesre
+description: "ForgeSRE step: log lines from Loki through ForgeSRE (at most 60 minutes and 200 lines). Output: lines (JSON)."
+inputs:
+  - id: callback
+    type: STRING
+  - id: query
+    type: STRING
+    description: a LogQL selector, for example {host="exch-01"} |~ "(?i)msexchange"
+  - id: minutes
+    type: INT
+    defaults: 15
+  - id: limit
+    type: INT
+    defaults: 100
+tasks:
+  - id: get
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ inputs.callback }}/loki?query={{ inputs.query | urlencode }}&minutes={{ inputs.minutes }}&limit={{ inputs.limit }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ secret('FORGESRE_TOKEN') }}"
+outputs:
+  - id: lines
+    type: STRING
+    value: "{{ outputs.get.body }}"

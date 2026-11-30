@@ -137,7 +137,7 @@ def _json_safe(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
-LLM_KINDS = (FORGEAI_DIGEST_KIND, "forgeai", "llm_download", "forgeai_replay", "forgeai_chat", "forgeai_ping", "forgeai_golden", "forgeai_compare", "flow_ai")
+LLM_KINDS = (FORGEAI_DIGEST_KIND, "forgeai", "llm_download", "forgeai_replay", "forgeai_chat", "forgeai_ping", "forgeai_golden", "forgeai_compare", "flow_ai", "automation_forgeai")
 
 
 def job_is_llm(row: Job) -> bool:
@@ -302,6 +302,20 @@ def run_pending_jobs(db: Session, limit: int = 8, lane: str | None = None) -> in
                 # Read-only GETs to every configured cluster, 10 s timeout each.
                 payload = dict(row.payload or {})
                 payload["result"] = sync_all(db)
+                row.payload = payload
+            elif row.kind == "automation_sync":
+                from app.automation_library import sync
+
+                # Kestra API: GET, then PUT or POST each ForgeSRE flow, 10 s per call.
+                payload = dict(row.payload or {})
+                payload["result"] = sync(db)
+                row.payload = payload
+            elif row.kind == "automation_forgeai":
+                from app.automation import run_forgeai
+
+                # The local model, like every ForgeAI call (LLM lane, its own timeout).
+                payload = dict(row.payload or {})
+                payload["result"] = run_forgeai(db, payload)
                 row.payload = payload
             elif row.kind == "automation_send":
                 from app.automation import send_pending

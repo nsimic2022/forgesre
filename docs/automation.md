@@ -129,6 +129,7 @@ All with `Authorization: Bearer <AUTOMATION_TOKEN>`; every call is logged (witho
 | `POST /api/v1/automation/events/{event_id}/result` `{"status", "summary", "execution_id", "steps"}` | Ends the run: `success`, `warning` or `error`; `steps` = `[{"id","label","status","detail"}]` with status ok/warn/bad/off/unknown |
 | `GET /api/v1/automation/loki?query={...}&minutes=15&limit=100` | LogQL, at most 60 minutes and 200 lines |
 | `GET /api/v1/automation/prometheus?query=...` | Instant PromQL |
+| `POST /api/v1/automation/incidents/{number}/forgeai` `{"skill", "question", "categories", "automation"}` | Queues ForgeAI (local model only) with that skill; the answer becomes a note signed `forgeai:<skill>`. With `categories` (comma-separated), an answer starting `Category: <one of them>` sets the category; anything else is only a note. A rejected answer (invented facts) writes only the reason. 409 when the local model is off, 404 for an unknown skill |
 
 Each run ends with one call to `result_url`; until then it shows as `sent` (delivered, running).
 
@@ -177,11 +178,48 @@ tasks:
     body: '{"status": "success", "summary": "Note added", "execution_id": "{{ execution.id }}"}'
 ```
 
-## 8. Checking it
+## 8. ForgeSRE steps and templates
+
+ForgeSRE ships its own Kestra flows in `backend/app/kestra_flows/`, so a flow is built from ready
+steps instead of HTTP calls written by hand:
+
+| Step (namespace `forgesre`) | Does |
+|---|---|
+| `note` | Adds a note to the incident |
+| `category` | Sets the incident category |
+| `result` | Ends the run (`result_url`), with status, summary and steps |
+| `loki` | Reads log lines (output `lines`) |
+| `prometheus` | Runs an instant PromQL query (output `result`) |
+| `forgeai` | Asks ForgeAI with a skill; the answer lands on the incident as a note (does not wait for it) |
+
+A flow calls a step with the `io.kestra.plugin.core.flow.Subflow` task (`namespace: forgesre`,
+`flowId: note`, `inputs: ...`). Templates (namespace `forgesre.examples`) are whole flows to copy:
+`exchange_triage` notes the start, reads the Exchange transport queues (windows_exporter) and the
+MSExchange event-log lines (Loki), asks ForgeAI's `exchange-triage` skill to pick one of
+`transport, database, certificate, disk, auth, external, noise`, and reports the result. Change its
+Loki selector and metric to your labels.
+
+**Install them:** an Engineer presses **Install ForgeSRE steps in Kestra** on Automation › Automations
+(Kestra), or runs `./forgesre automation sync`. A background job creates missing flows and overwrites
+changed ones through Kestra's API (10 s per call, KESTRA_ADMIN_PASSWORD); it never touches flows in
+other namespaces, so copy a template to your own namespace before changing it. The result is in
+`./forgesre automation`, the journal and the Kestra flow page. Run it again after each ForgeSRE update.
+
+**From a template:** in **New automation**, pick the template; the form fills in namespace, flow id,
+events and scope. Check the scope, then save.
+
+The `exchange-triage` ForgeAI skill is built in, has no alert patterns and is used only when a flow
+names it; edit its text on the ForgeAI skills page like any other skill.
+
+The step and template YAML follows Kestra's documentation; ForgeSRE's tests check that the files hang
+together (every step exists, inputs match), not that a given Kestra version accepts them. After the
+first install, run the template once on a test incident and look at the execution in Kestra.
+
+## 9. Checking it
 
 | Where | Shows |
 |---|---|
-| `./forgesre automation` | On/off, token and key set, deliveries of the last 24 h, each automation's last run |
+| `./forgesre automation` | On/off, token and key set, deliveries of the last 24 h, each automation's last run, last install of the ForgeSRE steps |
 | `./forgesre flow kestra` / Settings › Integrations › Automations (Kestra) › Flow and log | Settings → DNS → TCP → Kestra → each flow exists → deliveries; callback URL → calls back → results reported |
 | `./forgesre doctor` | "Automations" row: off, OK, Kestra not answering, or undelivered events |
 | Incident page | The **Automations** card: category and each run with its steps |

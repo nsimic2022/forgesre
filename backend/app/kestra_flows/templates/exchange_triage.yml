@@ -1,0 +1,79 @@
+id: exchange_triage
+namespace: forgesre.examples
+description: >-
+  ForgeSRE template: an Exchange server raised an alarm. Note that triage started, read the Exchange
+  transport queues (windows_exporter) and the MSExchange event-log lines (Loki), let ForgeAI's
+  exchange-triage skill classify it, and report the result. Change the Loki selector to your labels.
+labels:
+  forgesre.template: exchange-triage
+  forgesre.events: incident.opened
+  forgesre.types: Windows Server
+  forgesre.hostname: "^exch"
+triggers:
+  - id: forgesre
+    type: io.kestra.plugin.core.trigger.Webhook
+    key: "{{ secret('FORGESRE_WEBHOOK_KEY') }}"
+tasks:
+  - id: started
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: forgesre
+    flowId: note
+    wait: true
+    transmitFailed: true
+    inputs:
+      callback: "{{ trigger.body.forgesre.callback }}"
+      number: "{{ trigger.body.incident.number }}"
+      text: "Exchange triage started (Kestra execution {{ execution.id }})."
+      automation: "{{ trigger.body.automation }}"
+  - id: queues
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: forgesre
+    flowId: prometheus
+    wait: true
+    transmitFailed: false
+    inputs:
+      callback: "{{ trigger.body.forgesre.callback }}"
+      query: 'windows_exchange_transport_queues_retry_mailbox_delivery{instance=~"{{ trigger.body.incident.asset.ip }}:.*"}'
+  - id: events
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: forgesre
+    flowId: loki
+    wait: true
+    transmitFailed: false
+    inputs:
+      callback: "{{ trigger.body.forgesre.callback }}"
+      query: '{host="{{ trigger.body.incident.asset.hostname }}"} |~ "(?i)msexchange"'
+      minutes: 30
+  - id: triage
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: forgesre
+    flowId: forgeai
+    wait: true
+    transmitFailed: true
+    inputs:
+      callback: "{{ trigger.body.forgesre.callback }}"
+      number: "{{ trigger.body.incident.number }}"
+      skill: exchange-triage
+      categories: transport,database,certificate,disk,auth,external,noise
+      automation: "{{ trigger.body.automation }}"
+  - id: done
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: forgesre
+    flowId: result
+    wait: true
+    inputs:
+      result_url: "{{ trigger.body.forgesre.result_url }}"
+      status: success
+      summary: "Queues and event log read; ForgeAI exchange-triage asked (its answer is a note on the incident)."
+      execution_id: "{{ execution.id }}"
+errors:
+  - id: failed
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: forgesre
+    flowId: result
+    wait: true
+    inputs:
+      result_url: "{{ trigger.body.forgesre.result_url }}"
+      status: error
+      summary: "Exchange triage stopped at a failed step; see Kestra execution {{ execution.id }}."
+      execution_id: "{{ execution.id }}"
