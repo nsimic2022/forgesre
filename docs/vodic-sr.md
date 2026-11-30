@@ -145,7 +145,8 @@ ugrađeni ostaje isključen. Postojeća instalacija zadržava oba: prvi `./forge
 dodaje profile.
 
 `./forgesre optional` izlistava delove. `./forgesre optional disable librenms` zaustavlja LibreNMS,
-čuva `data/librenms` i gasi integraciju u Settings. `./forgesre optional enable librenms` ga vraća i
+čuva `data/librenms` i gasi integraciju u Settings. `./forgesre optional enable automation` pokreće
+Kestru za automatizacije (docs/automation.md). `./forgesre optional enable librenms` ga vraća i
 ponovo uključuje integraciju.
 
 ## 4. `.env`: sve promenljive

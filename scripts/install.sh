@@ -367,6 +367,8 @@ write_files() {
   set_kv "$ROOT/.env" ALLOY_CONFIG "${DATA_DIR}/generated/config.alloy"
   set_kv "$ROOT/.env" LOKI_CONFIG "${DATA_DIR}/generated/loki.yml"
   "$ROOT/scripts/ensure-librenms-secrets.sh"
+  # Kestra (optional automations): secrets and secrets/kestra*.env, so docker compose finds every env_file.
+  "$ROOT/scripts/ensure-automation-secrets.sh" >/dev/null
 
   local grafana_enabled="true" loki_enabled="true"
   [[ "$BUNDLED_GRAFANA" == "yes" ]] || grafana_enabled="false"

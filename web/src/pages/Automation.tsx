@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { AutomationsPanel } from "../components/AutomationsPanel";
 import { KnownErrorsCard } from "../components/KnownErrors";
 import { usePaged } from "../components/Pager";
 import { MaintenanceForm, PlaybookForm, PolicyForm, RemoveButton, RuleForm, ruleBody, ruleDraft } from "../components/AutomationEditors";
@@ -7,7 +8,7 @@ import { Card, Chip } from "../components/ui";
 import { getJson, postJson, putJson, type Automation, type PolicyStep, type Simulation } from "../lib/api";
 import { clock, tierLabel } from "../lib/format";
 
-type Tab = "filters" | "rules" | "escalation" | "playbooks" | "maintenance" | "known";
+type Tab = "filters" | "rules" | "escalation" | "playbooks" | "maintenance" | "known" | "flows";
 const TABS: { key: Tab; label: string }[] = [
   { key: "filters", label: "Noise filters" },
   { key: "rules", label: "Routing rules" },
@@ -15,6 +16,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "playbooks", label: "Playbooks" },
   { key: "maintenance", label: "Maintenance windows" },
   { key: "known", label: "Known errors" },
+  { key: "flows", label: "Automations (Kestra)" },
 ];
 // Classic pages that still do the editing.
 type Rule = Automation["rules"][number];
@@ -146,6 +148,7 @@ export function AutomationPage() {
         ))}
       </div>
       {tab === "known" ? <KnownErrorsCard /> : null}
+      {tab === "flows" ? <AutomationsPanel /> : null}
       {data && tab === "filters" ? <NoiseFilters filters={data.filters} canEdit={data.can_edit} onChanged={load} /> : null}
       {data && tab === "rules" ? (
         <>

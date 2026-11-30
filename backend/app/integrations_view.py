@@ -39,6 +39,9 @@ STACK: list[dict[str, str]] = [
     {"id": "snmp", "label": "SNMP exporter", "role": "Walks network devices for Prometheus."},
     {"id": "grafana", "label": "Grafana", "role": "Graphs for every asset and the appliance."},
     {"id": "llm", "label": "ForgeAI model (llama.cpp)", "role": "Local language model; optional."},
+    {"id": "automation", "label": "Automations (Kestra)", "prefix": "automation.",
+     "secrets": ["AUTOMATION_TOKEN", "KESTRA_WEBHOOK_KEY", "KESTRA_ADMIN_PASSWORD"],
+     "role": "Flows engineers build in Kestra, run on incident events. Optional: ./forgesre optional enable automation."},
 ]
 
 SYNC_KINDS = {"zabbix", "glpi", "netbox", "librenms"}
@@ -48,7 +51,7 @@ TESTABLE = {"prometheus", "alertmanager", "loki", "grafana", "snmp", "llm", "net
 
 
 # Stack parts whose path is shown on another integration's Flow page.
-FLOW_FOR = {"alertmanager": "prometheus", "alloy": "syslog", "loki": "syslog", "llm": "forgeai"}
+FLOW_FOR = {"alertmanager": "prometheus", "alloy": "syslog", "loki": "syslog", "llm": "forgeai", "automation": "kestra"}
 
 
 def _flow_names() -> set[str]:

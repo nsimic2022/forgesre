@@ -168,6 +168,9 @@ adds the profiles once.
 `data/librenms` and turns the integration off in Settings. `./forgesre optional enable librenms`
 starts it again and turns the integration back on.
 
+`./forgesre optional enable automation` starts Kestra for automations (off by default, its own
+database, UI only on 127.0.0.1:8085): see [automation.md](automation.md).
+
 ## 4. `.env`: every variable
 
 `.env` sits next to `docker-compose.yml` and holds ports, paths and profiles; passwords go to
@@ -182,7 +185,7 @@ so the services pick it up.
 | `FORGESRE_TIMEZONE` | Europe/Belgrade | Time zone (wins over `system.timezone` in the YAML) |
 | `FORGESRE_PROFILE` | standard | Install label only (`standard` or `full-ai`) |
 | `FORGESRE_HTTP_PORT` | 8080 | UI and API port |
-| `COMPOSE_PROFILES` | netbox,librenms | Optional services, comma separated: `netbox`, `librenms`, `https`, `ai` or `ai-gpu`, `mailbox`, `worker` (`./forgesre optional`, `https`, `gpu` set them) |
+| `COMPOSE_PROFILES` | netbox,librenms | Optional services, comma separated: `netbox`, `librenms`, `automation`, `https`, `ai` or `ai-gpu`, `mailbox`, `worker` (`./forgesre optional`, `https`, `gpu` set them) |
 | `FORGESRE_OPTIONAL_PROFILES` | 1 | Set once NetBox / LibreNMS became profiles on this appliance; do not remove |
 | `FORGESRE_HTTPS`, `FORGESRE_HTTPS_PORT` | off, 443 | HTTPS proxy on/off and its port (`./forgesre https`) |
 | `FORGESRE_BIND`, `FORGESRE_COOKIE_SECURE` | 0.0.0.0, unset | Set by `./forgesre https only`: Core on 127.0.0.1, Secure cookie |
