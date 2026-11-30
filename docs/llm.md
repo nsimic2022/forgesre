@@ -324,6 +324,44 @@ Core sends a **plain** OpenAI chat body first (`temperature` 0.1, `max_tokens` 5
 
 ForgeSRE is not a hosted OpenAI client. Do not put cloud API keys in `secrets/secrets.env` as the product path.
 
+### E. Model on another server (your own GPU machine)
+
+The model can run on a separate machine in your network, for example one with a strong GPU. Data
+still stays in your network: this is not the cloud model.
+
+On the GPU machine, run any OpenAI-compatible server and give it a token. With llama.cpp:
+
+```bash
+docker run -d --gpus all -p 8088:8088 -v /srv/models:/models ghcr.io/ggml-org/llama.cpp:server-cuda-b11718 \
+  -m /models/model.gguf --host 0.0.0.0 --port 8088 -ngl 99 --api-key "<a long random token>"
+```
+
+(vLLM: `--api-key`. Ollama has no token: put it behind a proxy that checks one.) Open the port only to
+the ForgeSRE server in the firewall.
+
+On ForgeSRE:
+
+```yaml
+ai:
+  enabled: true
+  llm:
+    mode: external
+    url: https://gpu-01.example.internal:8088/v1   # http:// works, but the prompts then cross the network unencrypted
+    model: local
+    timeout_seconds: 120
+    ca_file: config/tls/model-ca.pem               # only when the server's certificate is from a private CA
+```
+
+```bash
+./forgesre settings set-secret LLM_API_TOKEN       # the same token; never shown again
+docker compose up -d --force-recreate core
+./forgesre doctor                                  # llm ✓, or "refused the token" with the fix
+./forgesre flow forgeai                            # DNS → TCP → TLS → model loaded → recent answers
+```
+
+Leave `COMPOSE_PROFILES` without `ai` and `ai-gpu`: nothing runs a model on the ForgeSRE server. A
+GPU in the ForgeSRE server itself is simpler: `./forgesre gpu on` (service `llm-gpu`).
+
 ---
 
 ## 4. Files that control the LLM

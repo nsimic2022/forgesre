@@ -112,7 +112,8 @@ class OpenAICompatibleLLM:
     last_ms = 0
 
     def __init__(self, url: str, model: str = "local", timeout: float = 180.0, *, api_key: str = "",
-                 key_header: str = "Authorization", name: str = "openai-compatible", thinking: bool = False) -> None:
+                 key_header: str = "Authorization", name: str = "openai-compatible", thinking: bool = False,
+                 verify: Any = True) -> None:
         self.url = url.rstrip("/")
         self.model = model
         self.timeout = timeout
@@ -123,6 +124,8 @@ class OpenAICompatibleLLM:
         self.name = name
         # Cloud providers: OpenAI-style "Authorization: Bearer", Azure OpenAI "api-key". Never logged.
         self._headers = {} if not api_key else {key_header: f"Bearer {api_key}" if key_header == "Authorization" else api_key}
+        # A model server elsewhere in the network may use a private CA (path to a PEM bundle).
+        self._verify = verify
 
     def get_name(self) -> str:
         return self.name
@@ -164,7 +167,7 @@ class OpenAICompatibleLLM:
         started = time.monotonic()
         endpoint = self._endpoint()
         try:
-            async with httpx.AsyncClient(timeout=self._http_timeout(), headers=self._headers) as client:
+            async with httpx.AsyncClient(timeout=self._http_timeout(), headers=self._headers, verify=self._verify) as client:
                 model = await self._resolve_model(client)
                 last_why = ""
                 # Say whether the model may think first (Qwen3 thinks by default, which on CPU can use
@@ -238,7 +241,7 @@ class OpenAICompatibleLLM:
 
         note(force=True)
         try:
-            async with httpx.AsyncClient(timeout=self._http_timeout(connect=STREAM_CONNECT_TIMEOUT), headers=self._headers) as client:
+            async with httpx.AsyncClient(timeout=self._http_timeout(connect=STREAM_CONNECT_TIMEOUT), headers=self._headers, verify=self._verify) as client:
                 model = await self._resolve_model(client)
                 for extra in self._body_variants():
                     payload = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
@@ -308,7 +311,7 @@ class OpenAICompatibleLLM:
             "stream": True,
         }
         try:
-            async with httpx.AsyncClient(timeout=self._http_timeout(connect=STREAM_CONNECT_TIMEOUT)) as client:
+            async with httpx.AsyncClient(timeout=self._http_timeout(connect=STREAM_CONNECT_TIMEOUT), headers=self._headers, verify=self._verify) as client:
                 payload["model"] = await self._resolve_model(client)
                 async with client.stream("POST", endpoint, json=payload) as response:
                     if response.status_code != 200:
@@ -377,10 +380,12 @@ class AnthropicLLM:
             return None
 
 
-def make_provider(url: str | None, model: str = "local", timeout: float = 180.0, thinking: bool = False) -> LLMProvider:
+def make_provider(url: str | None, model: str = "local", timeout: float = 180.0, thinking: bool = False, *,
+                  api_key: str = "", verify: Any = True) -> LLMProvider:
+    """The local model (bundled or on another server). ``api_key`` goes out as a Bearer token, never logged."""
     if not url:
         return NullLLM()
-    return OpenAICompatibleLLM(url, model=model, timeout=timeout, thinking=thinking)
+    return OpenAICompatibleLLM(url, model=model, timeout=timeout, thinking=thinking, api_key=api_key, verify=verify)
 
 
 def extract_json(text: str) -> dict[str, Any] | None:

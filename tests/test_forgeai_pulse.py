@@ -157,7 +157,7 @@ def test_pulse_and_test_run(db, monkeypatch):
     assert analyst.post("/api/v1/forgeai/ping").status_code == 409
 
     _on(monkeypatch)
-    monkeypatch.setattr(httpx, "get", lambda url, timeout=0: httpx.Response(200, json={"data": [{"id": "qwen3-4b.gguf"}]},
+    monkeypatch.setattr(httpx, "get", lambda url, timeout=0, **kw: httpx.Response(200, json={"data": [{"id": "qwen3-4b.gguf"}]},
                                                                               request=httpx.Request("GET", url)))
     assert viewer.post("/api/v1/forgeai/ping").status_code == 403
     queued = analyst.post("/api/v1/forgeai/ping").json()
