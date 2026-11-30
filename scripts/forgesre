@@ -585,10 +585,12 @@ EOF
       ;;
     automation)
       cat <<'EOF'
-automation — automations (Kestra flows ForgeSRE calls on incident events). Read-only.
+automation — automations (Kestra flows ForgeSRE calls on incident events). Read-only, except sync (Engineer).
 
   ./forgesre automation              on/off, Kestra URL, token and webhook key set or empty,
                                      deliveries of the last 24 h by status, each automation's last run
+  ./forgesre automation sync         put ForgeSRE's steps (namespace forgesre) and templates
+                                     (forgesre.examples) into Kestra; Engineer
 
 Switch on with automation.enabled: true (config/forgesre.yml). Register and change automations on the
 Automation page (Engineer, Admin). See docs/automation.md.

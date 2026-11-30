@@ -299,6 +299,47 @@ def record_result(db: Session, row: AutomationEvent, body: dict[str, Any]) -> Au
     return row
 
 
+CATEGORY_LINE = re.compile(r"(?im)^\s*\**category\**\s*[:=]\s*\**\s*([a-z0-9][a-z0-9_.-]{0,63})")
+
+
+def run_forgeai(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """Job handler (LLM lane): ask ForgeAI with the automation's skill, write the answer as a note, and set the
+    category when the answer names one of the allowed ones. Local model only; never a cloud call."""
+    from app import forgeai
+    from app.models import IncidentNote
+
+    incident = db.get(Incident, int(payload["incident_id"]))
+    if incident is None:
+        return {"status": "gone"}
+    categories = [str(c) for c in payload.get("categories") or []]
+    question = str(payload.get("question") or "What is most likely wrong, and what should the operator check first?")
+    if categories:
+        question += f"\nStart the answer with one line 'Category: <one of {', '.join(categories)}>'."
+    name = str(payload.get("automation") or "kestra")
+    try:
+        call = forgeai.run(db, "ask", incident, skill_slug=str(payload["skill"]), actor=f"automation:{name}", question=question)
+        status, reason = call.status, call.reason or call.status
+        answer = str(call.answer.get("answer") or "") if isinstance(call.answer, dict) and call.status in {"trial", "used"} else ""
+    except (LookupError, ValueError) as exc:
+        status, reason, answer = "error", str(exc), ""
+    if not answer:
+        # a rejected answer (invented facts) is not written as a note: only the reason
+        db.add(IncidentNote(incident_id=incident.id, actor=f"forgeai:{payload['skill']}",
+                            body=f"ForgeAI could not answer for automation {name}: {reason}"[:2000]))
+        db.commit()
+        return {"status": status, "category": ""}
+    found = CATEGORY_LINE.search(answer)
+    category = found.group(1).lower() if found and found.group(1).lower() in categories else ""
+    db.add(IncidentNote(incident_id=incident.id, actor=f"forgeai:{payload['skill']}", body=answer[:4000]))
+    if category:
+        previous = incident.category
+        incident.category = category
+        db.add(IncidentEvent(incident_id=incident.id, actor="automation", kind="automation.category",
+                             data={"automation": name, "category": category, "previous": previous, "reason": f"ForgeAI {payload['skill']}"}))
+    db.commit()
+    return {"status": status, "category": category}
+
+
 def event_dict(row: AutomationEvent, auto: Automation | None = None, incident: Incident | None = None) -> dict[str, Any]:
     return {"id": row.id, "automation": auto.name if auto else None, "automation_id": row.automation_id,
             "incident": incident.number if incident else None, "event": row.event, "status": row.status,

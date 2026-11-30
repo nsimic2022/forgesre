@@ -15,6 +15,13 @@ const listing = {
     events: ["incident.opened"], scope: { types: ["Windows Server"], hostname: "^exch" }, enabled: true, last: run }],
 };
 
+const library = {
+  steps: [{ namespace: "forgesre", id: "note", description: "Add a note" }],
+  templates: [{ key: "exchange-triage", name: "Exchange triage", description: "Exchange alarm triage", namespace: "forgesre.examples",
+    flow_id: "exchange_triage", events: ["incident.opened"], scope: { types: ["Windows Server"], hostname: "^exch" } }],
+  last_sync: null,
+};
+
 describe("Automations panel", () => {
   let calls: { method: string; url: string; body?: unknown }[];
   beforeEach(() => {
@@ -23,6 +30,8 @@ describe("Automations panel", () => {
       calls.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const body = url === "/api/v1/me" ? { email: "e@x", role: "engineer", name: "E" }
         : url === "/api/v1/automations" ? listing
+        : url === "/api/v1/automations/library" ? library
+        : url === "/api/v1/automations/sync" ? { job: 42 }
         : url.endsWith("/automations") ? { category: "transport", runs: [run] } : {};
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
@@ -46,6 +55,18 @@ describe("Automations panel", () => {
     const post = calls.find((c) => c.method === "POST")!;
     expect(post.url).toBe("/api/v1/automations");
     expect(post.body).toMatchObject({ name: "SQL triage", flow_id: "sql_triage", events: ["incident.opened"], scope: { severities: ["HIGH", "CRITICAL"] } });
+  });
+
+  it("fills the form from a template and queues the Kestra install", async () => {
+    render(<MemoryRouter><AutomationsPanel /></MemoryRouter>);
+    expect(await screen.findByText(/ForgeSRE steps for Kestra: 1/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("From template"), { target: { value: "exchange-triage" } });
+    expect((screen.getByLabelText("Kestra flow id") as HTMLInputElement).value).toBe("exchange_triage");
+    expect((screen.getByLabelText("Asset types") as HTMLInputElement).value).toBe("Windows Server");
+    expect((screen.getByLabelText("Hostname (regex)") as HTMLInputElement).value).toBe("^exch");
+    fireEvent.click(screen.getByRole("button", { name: "Install ForgeSRE steps in Kestra" }));
+    expect(await screen.findByText(/Queued \(job 42\)/)).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/v1/automations/sync")).toBe(true);
   });
 
   it("asks before deleting", async () => {

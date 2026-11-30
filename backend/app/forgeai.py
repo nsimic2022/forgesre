@@ -288,6 +288,15 @@ BUILTIN: list[tuple[str, str, str, list[str], list[str], int, dict[str, bool], s
      "Write the summary paragraph of a blameless incident review: what happened, when, impact, how it was "
      "found and fixed, and the confirmed cause if there is one. Use the notes and the timeline. Mark "
      "anything not in the facts as unknown."),
+    # Named only by automations (Kestra step forgesre/forgeai): no patterns and a priority after ask-generic,
+    # so an operator's own question on an Exchange incident still gets ask-generic.
+    ("exchange-triage", "Exchange triage (automations)", "ask", [], [], 2000, {"syslog": True},
+     "An automation asks about an alarm on a Microsoft Exchange server. Use the facts, the transport "
+     "queues and the MSExchange event-log lines. Say which part is most likely failing: mail transport "
+     "and queues, a mailbox database or DAG copy, an expired certificate, a full disk or log volume, "
+     "Active Directory or authentication, something outside Exchange (network, DNS, a remote server), "
+     "or noise. If the question lists categories, the first line is 'Category: <one of them>'. Then "
+     "two or three sentences and the first check, in plain words. Say what the facts do not show."),
     ("ask-generic", "Operator question", "ask", [], [], 1000, {},
      "An operator asks one question about this incident; it is in operator_question. Answer only that "
      "question from the facts, in plain words. If the facts cannot answer it, say so and list what is "

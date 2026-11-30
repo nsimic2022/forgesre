@@ -1,0 +1,26 @@
+id: result
+namespace: forgesre
+description: "ForgeSRE step: end the run (success, warning or error); shown on the incident and the Automation page."
+inputs:
+  - id: result_url
+    type: STRING
+    description: forgesre.result_url from the webhook body
+  - id: status
+    type: SELECT
+    values: [success, warning, error]
+    defaults: success
+  - id: summary
+    type: STRING
+    defaults: ""
+  - id: execution_id
+    type: STRING
+    defaults: ""
+tasks:
+  - id: post
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ inputs.result_url }}"
+    method: POST
+    contentType: application/json
+    headers:
+      Authorization: "Bearer {{ secret('FORGESRE_TOKEN') }}"
+    body: "{{ {'status': inputs.status, 'summary': inputs.summary, 'execution_id': inputs.execution_id} | toJson }}"

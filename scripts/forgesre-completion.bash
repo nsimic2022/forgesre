@@ -105,6 +105,9 @@ _forgesre_complete() {
     update)
       COMPREPLY=($(compgen -W "--offline" -- "$cur"))
       ;;
+    automation)
+      COMPREPLY=($(compgen -W "sync" -- "$cur"))
+      ;;
     fetch-llm)
       COMPREPLY=($(compgen -W "--download-only --offline" -- "$cur"))
       ;;

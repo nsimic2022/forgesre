@@ -481,12 +481,22 @@ def format_automations(data: dict[str, Any]) -> str:
 
 
 def cmd_automation(port: str, args: list[str]) -> None:
-    """./forgesre automation: automations on/off, delivery status and each automation's last run. Read-only."""
-    if args and args[0] in {"-h", "--help"}:
-        raise SystemExit("usage: ./forgesre automation")
+    """./forgesre automation [sync]: automations on/off, delivery status and each automation's last run;
+    ``sync`` queues putting ForgeSRE's steps and templates into Kestra (Engineer)."""
+    if args and args[0] in {"-h", "--help"} or (args and args[0] != "sync"):
+        raise SystemExit("usage: ./forgesre automation [sync]")
     jar, _me = ensure_jar(port)
     try:
+        if args:
+            job = post_json(port, jar, "/api/v1/automations/sync", {}).get("job")
+            sys.stdout.write(f"Queued (job {job}). The result shows in ./forgesre automation and the journal.\n")
+            return
         sys.stdout.write(format_automations(get_json(port, jar, "/api/v1/automations")))
+        lib = get_json(port, jar, "/api/v1/automations/library")
+        last = lib.get("last_sync") or {}
+        result = last.get("result") or {}
+        sys.stdout.write(f"  ForgeSRE steps: {len(lib.get('steps') or [])}, templates: {len(lib.get('templates') or [])}; last sync: "
+                         + (f"{last.get('status')} {last.get('at', '')[:16]}, {result.get('failed', 0)} failed" if last else "never (./forgesre automation sync)") + "\n")
     finally:
         if jar != SESSION_PATH and jar.exists():
             jar.unlink(missing_ok=True)

@@ -1,0 +1,19 @@
+id: prometheus
+namespace: forgesre
+description: "ForgeSRE step: an instant PromQL query through ForgeSRE. Output: result (JSON)."
+inputs:
+  - id: callback
+    type: STRING
+  - id: query
+    type: STRING
+tasks:
+  - id: get
+    type: io.kestra.plugin.core.http.Request
+    uri: "{{ inputs.callback }}/prometheus?query={{ inputs.query | urlencode }}"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ secret('FORGESRE_TOKEN') }}"
+outputs:
+  - id: result
+    type: STRING
+    value: "{{ outputs.get.body }}"

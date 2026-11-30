@@ -17,6 +17,12 @@ type Automation = {
 };
 type Status = { enabled: boolean; kestra_url: string; automations: number; active: number; last_24h: Record<string, number> };
 type Data = { status: Status; automations: Automation[]; events: string[] };
+export type Template = { key: string; name: string; description: string; namespace: string; flow_id: string; events: string[]; scope: Scope };
+type Library = {
+  steps: { namespace: string; id: string; description: string }[];
+  templates: Template[];
+  last_sync: { job: number; status: string; error: string; at: string | null; result: { failed: number; flows: { flow: string; status: string; detail: string }[] } | null } | null;
+};
 
 const DOT: Record<string, string> = { ok: "var(--ok)", warn: "var(--warn)", bad: "var(--crit)", off: "var(--faint)", unknown: "var(--faint)" };
 const TONE: Record<string, "ok" | "warn" | "crit" | "off" | "info"> = {
@@ -68,7 +74,12 @@ function scopeText(scope: Scope): string {
 const list = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
 const EMPTY = { name: "", description: "", namespace: "", flow_id: "", events: ["incident.opened"], types: "", environments: "", severities: "", sources: "", hostname: "", title: "" };
 
-function NewAutomation({ events, onDone }: { events: string[]; onDone: () => void }) {
+function fromTemplate(t: Template): typeof EMPTY {
+  return { ...EMPTY, name: t.name, description: t.description, namespace: t.namespace, flow_id: t.flow_id, events: t.events,
+    types: (t.scope.types ?? []).join(", "), hostname: t.scope.hostname ?? "" };
+}
+
+function NewAutomation({ events, templates, onDone }: { events: string[]; templates: Template[]; onDone: () => void }) {
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState("");
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
@@ -89,7 +100,20 @@ function NewAutomation({ events, onDone }: { events: string[]; onDone: () => voi
   );
   return (
     <Card title="New automation">
-      <span className="small faint">Build the flow in Kestra first (namespace and id as below, a Webhook trigger with key {"{{ secret('FORGESRE_WEBHOOK_KEY') }}"}).</span>
+      {templates.length ? (
+        <label className="row small" style={{ gap: 8 }}>
+          <span>From template</span>
+          <select aria-label="From template" defaultValue="" onChange={(e) => {
+            const t = templates.find((x) => x.key === e.target.value);
+            setForm(t ? fromTemplate(t) : EMPTY);
+          }}>
+            <option value="">None (my own flow)</option>
+            {templates.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      <span className="small faint">Build the flow in Kestra first (namespace and id as below, a Webhook trigger with key {"{{ secret('FORGESRE_WEBHOOK_KEY') }}"}),
+        or pick a template that "Install ForgeSRE steps" put into Kestra.</span>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
         {field("name", "Name", "Exchange triage")}
         {field("namespace", "Kestra namespace", "forgesre.examples")}
@@ -158,8 +182,23 @@ export function AutomationsPanel() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const rank = useRoleRank();
-  const load = useCallback(() => getJson<Data>("/api/v1/automations").then(setData).catch((e: Error) => setError(e.message)), []);
+  const [lib, setLib] = useState<Library | null>(null);
+  const [syncNote, setSyncNote] = useState("");
+  const load = useCallback(() => {
+    getJson<Data>("/api/v1/automations").then(setData).catch((e: Error) => setError(e.message));
+    // the library is extra: the page still works without it
+    getJson<Library>("/api/v1/automations/library")
+      .then((d) => setLib(Array.isArray(d?.steps) && Array.isArray(d?.templates) ? d : null))
+      .catch(() => setLib(null));
+  }, []);
   useEffect(() => void load(), [load]);
+  const install = () => {
+    setSyncNote("");
+    postJson<{ job: number | null }>("/api/v1/automations/sync", {})
+      .then((d) => setSyncNote(`Queued (job ${d.job ?? "?"}). Reload in a moment to see the result.`))
+      .catch((e: Error) => setSyncNote(e.message));
+  };
+  const last = lib?.last_sync;
   const st = data?.status;
   const counts = st ? Object.entries(st.last_24h).map(([k, v]) => `${v} ${WORD[k]?.toLowerCase() ?? k}`).join(", ") : "";
   return (
@@ -177,12 +216,24 @@ export function AutomationsPanel() {
           Each automation is a Kestra flow ForgeSRE calls when an incident in its scope opens, is acknowledged or is resolved. The result shows
           on the incident. Engineers build flows in Kestra (127.0.0.1:8085 on the server, over an SSH tunnel).
         </span>
+        {lib ? (
+          <span className="small">
+            ForgeSRE steps for Kestra: {lib.steps.length} (namespace <code className="mono">forgesre</code>), templates: {lib.templates.length}.{" "}
+            {last ? <>Last install: {last.status}{last.result ? `, ${last.result.failed} failed` : ""}{last.error ? ` — ${last.error}` : ""} · {clock(last.at)}</> : "Not installed yet."}
+          </span>
+        ) : null}
+        {lib && rank >= 2 ? (
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button className="btn" type="button" onClick={install} disabled={!st?.enabled}>Install ForgeSRE steps in Kestra</button>
+            {syncNote ? <span className="small" role="status">{syncNote}</span> : null}
+          </div>
+        ) : null}
       </Card>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 16 }}>
         {(data?.automations ?? []).map((a) => <OneAutomation key={a.id} auto={a} canEdit={rank >= 2} onChanged={() => void load()} />)}
       </div>
       {data && !data.automations.length ? <Card><span className="muted">No automation yet.</span></Card> : null}
-      {data && rank >= 2 ? <NewAutomation events={data.events} onDone={() => void load()} /> : null}
+      {data && rank >= 2 ? <NewAutomation events={data.events} templates={lib?.templates ?? []} onDone={() => void load()} /> : null}
     </>
   );
 }
