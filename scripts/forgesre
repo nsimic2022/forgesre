@@ -85,6 +85,7 @@ Commands:
   metrics            host metric card of one asset in text (1h, 6h, 24h, 7d)
   security           read-only security check of this server and the platform
   flow               integration flows step by step (zabbix, prometheus, snmp, …), call log, test
+  automation         automations (Kestra): on/off, deliveries of the last 24 h, each one's last run
   zabbix             = flow zabbix
   sources            GLPI / Zabbix / NetBox / LibreNMS: last sync, linked assets, conflicts
   discovery          LibreNMS discovery: status, read now, nets CIDR..., scan
@@ -580,6 +581,17 @@ on or off, last sync, how many assets each is linked to, and the open conflicts
 decides in Inventory > Sources).
 
   ./forgesre sources
+EOF
+      ;;
+    automation)
+      cat <<'EOF'
+automation — automations (Kestra flows ForgeSRE calls on incident events). Read-only.
+
+  ./forgesre automation              on/off, Kestra URL, token and webhook key set or empty,
+                                     deliveries of the last 24 h by status, each automation's last run
+
+Switch on with automation.enabled: true (config/forgesre.yml). Register and change automations on the
+Automation page (Engineer, Admin). See docs/automation.md.
 EOF
       ;;
     flow)
@@ -1501,6 +1513,10 @@ case "$cmd" in
   flow)
     need_env
     run_cli_ops flow "$@"
+    ;;
+  automation)
+    need_env
+    run_cli_ops automation "$@"
     ;;
   sources)
     need_env

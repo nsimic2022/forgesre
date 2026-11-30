@@ -462,6 +462,36 @@ FLOW_TEST_PATH = {"zabbix": "/api/v1/webhooks/zabbix", "prometheus": "/api/v1/we
                   "librenms": "/api/v1/webhooks/librenms", "mcp": "/mcp/"}
 
 
+def format_automations(data: dict[str, Any]) -> str:
+    """Text for ./forgesre automation: on/off, delivery counts of the last 24 h, each automation's last run."""
+    st = data.get("status") or {}
+    counts = ", ".join(f"{k} {v}" for k, v in sorted((st.get("last_24h") or {}).items())) or "no events"
+    lines = [f"Automations: {'on' if st.get('enabled') else 'off (automation.enabled: false)'} · Kestra {st.get('kestra_url', '')}",
+             f"  token {'set' if st.get('token_set') else 'EMPTY'} · webhook key {'set' if st.get('key_set') else 'EMPTY'} · last 24 h: {counts}"]
+    fail = st.get("last_failure")
+    if fail:
+        lines.append(f"  last failure: event {fail['id']} {fail['event']}: {fail['last_error']}")
+    for a in data.get("automations") or []:
+        last = a.get("last") or {}
+        tail = f"{last.get('status')} {last.get('event')} {last.get('summary') or last.get('last_error') or ''}".strip() if last else "never ran"
+        lines.append(f"  {'●' if a['enabled'] else '○'} {a['name']:<28} {a['namespace']}/{a['flow_id']:<24} {','.join(a['events'])}  · {tail}")
+    if not data.get("automations"):
+        lines.append("  (no automation yet: Automation page › Automations, Engineer or Admin)")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_automation(port: str, args: list[str]) -> None:
+    """./forgesre automation: automations on/off, delivery status and each automation's last run. Read-only."""
+    if args and args[0] in {"-h", "--help"}:
+        raise SystemExit("usage: ./forgesre automation")
+    jar, _me = ensure_jar(port)
+    try:
+        sys.stdout.write(format_automations(get_json(port, jar, "/api/v1/automations")))
+    finally:
+        if jar != SESSION_PATH and jar.exists():
+            jar.unlink(missing_ok=True)
+
+
 def cmd_flow(port: str, args: list[str]) -> None:
     """./forgesre flow [NAME[@ASSET] [check|trace [N]|test]]: an integration's flow step by step, its call
     log, or wait for a test call. ``snmp@sw-01`` checks one device. Without NAME: every flow with its
@@ -931,7 +961,7 @@ def put_json(port: str, jar: Path, path: str, payload: dict[str, Any]) -> tuple[
 SETTABLE_SECRETS = (
     "ALERTMANAGER_WEBHOOK_TOKEN", "GLPI_APP_TOKEN", "GLPI_USER_TOKEN", "ZABBIX_API_TOKEN",
     "LIBRENMS_API_TOKEN", "NETBOX_API_TOKEN", "SMTP_USERNAME", "SMTP_PASSWORD",
-    "SLACK_WEBHOOK_URL", "TEAMS_WEBHOOK_URL", "DISCORD_WEBHOOK_URL", "CHANGES_WEBHOOK_TOKEN", "MCP_TOKEN", "LLM_API_TOKEN",
+    "SLACK_WEBHOOK_URL", "TEAMS_WEBHOOK_URL", "DISCORD_WEBHOOK_URL", "CHANGES_WEBHOOK_TOKEN", "MCP_TOKEN", "LLM_API_TOKEN", "AUTOMATION_TOKEN", "KESTRA_WEBHOOK_KEY",
     "LDAP_BIND_PASSWORD", "OIDC_CLIENT_SECRET", "CLOUD_LLM_API_KEY", "SMS_GATEWAY_TOKEN", "TICKET_WEBHOOK_TOKEN", "OXIDIZED_TOKEN", "BACKUP_S3_ACCESS_KEY", "BACKUP_S3_SECRET_KEY",
     "ZABBIX_WEBHOOK_TOKEN",
 )
@@ -1527,6 +1557,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_flow(port, ["zabbix", *(["check"] if not rest else (["check"] if rest[0] == "flow" else rest))])
     elif command == "flow":
         cmd_flow(port, rest)
+    elif command in {"automation", "automations"}:
+        cmd_automation(port, rest)
     elif command in {"asset-refs", "asset_refs"}:
         cmd_asset_refs(port)
     elif command in {"ping", "probe"}:

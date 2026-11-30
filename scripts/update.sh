@@ -48,7 +48,7 @@ fi
 echo "Rendering Prometheus / Alertmanager / snmp_exporter / Alloy / Loki config..."
 # Secrets added after the first install: create them once so existing appliances get them too.
 SECRETS_FILE="$ROOT/secrets/secrets.env"
-for key in CHANGES_WEBHOOK_TOKEN MCP_TOKEN; do
+for key in CHANGES_WEBHOOK_TOKEN MCP_TOKEN AUTOMATION_TOKEN KESTRA_WEBHOOK_KEY; do
   if [[ -f "$SECRETS_FILE" ]] && ! grep -q "^${key}=.\+" "$SECRETS_FILE"; then
     if { sed -i "/^${key}=/d" "$SECRETS_FILE" &&
          printf '%s=%s\n' "$key" "$(openssl rand -hex 24)" >> "$SECRETS_FILE"; } 2>/dev/null; then

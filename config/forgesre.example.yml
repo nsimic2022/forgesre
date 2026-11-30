@@ -13,6 +13,11 @@ flows:
   watch: true # check every set-up flow every 15 min; a block that breaks goes to the journal
   ai: true # with ForgeAI on, it analyses a new break by itself (local model)
 
+automation:
+  enabled: false # send incident events to automations (Kestra flows); see docs/automation.md
+  kestra:
+    url: http://127.0.0.1:8085
+
 inventory:
   provider: local # local inventory is SoT; NetBox is read-sync
   new_from_sources: add # add = new GLPI / Zabbix / NetBox devices go straight into inventory; review = listed in Discovery first

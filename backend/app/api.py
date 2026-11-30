@@ -3385,6 +3385,26 @@ def _mcp_check() -> dict[str, Any]:
     return {"status": "ok", "why": "/mcp on (bearer MCP_TOKEN)"} if token() else {"status": "warn", "why": "mcp.enabled but MCP_TOKEN is empty"}
 
 
+def _automation_check() -> dict[str, Any]:
+    """Automations: off, or on with the token and key set and no undelivered event in the last 24 h."""
+    from app.automation import status
+    from app.db import SessionLocal
+
+    if not settings.automation_enabled:
+        return {"status": "disabled", "why": "automation.enabled is false"}
+    db = SessionLocal()
+    try:
+        st = status(db)
+    finally:
+        db.close()
+    if not st["token_set"] or not st["key_set"]:
+        return {"status": "warn", "why": "AUTOMATION_TOKEN or KESTRA_WEBHOOK_KEY is empty", "fix": "./update.sh creates both"}
+    failed = st["last_24h"].get("failed", 0)
+    if failed:
+        return {"status": "warn", "why": f"{failed} event(s) not delivered to Kestra in 24 h", "fix": "./forgesre automation"}
+    return {"status": "ok", "why": f"{st['active']} active automation(s)"}
+
+
 def _checks_check() -> dict[str, Any]:
     """Certificates, ForgeSRE backup age, heartbeats: any failing check makes this row red."""
     from app.db import SessionLocal
@@ -3560,6 +3580,7 @@ def _doctor_payload_fresh() -> dict[str, Any]:
         "chat": _chat_check(),
         "checks": _checks_check(),
         "mcp": _mcp_check(),
+        "automation": _automation_check(),
         "kubernetes": _k8s_check(),
         "power": _power_check(),
         "blackbox": _blackbox_check(),

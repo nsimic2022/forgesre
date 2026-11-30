@@ -265,6 +265,8 @@ class Incident(Base):
     ticket_ref: Mapped[str] = mapped_column(String(64), default="")
     ticket_url: Mapped[str] = mapped_column(String(500), default="")
     ticket_status: Mapped[str] = mapped_column(String(32), default="")
+    # Set by an automation (app.automation): e.g. "transport", "certificate". Empty = not classified.
+    category: Mapped[str] = mapped_column(String(64), default="")
 
     asset: Mapped[Asset | None] = relationship(back_populates="incidents")
     playrule: Mapped[Playrule | None] = relationship()
@@ -981,6 +983,59 @@ class MaintenanceWindow(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Automation(Base):
+    """A flow in the automation engine (Kestra) that ForgeSRE calls on incident events (app.automation).
+
+    Only references are stored here: the flow itself lives in the engine. No secrets."""
+
+    __tablename__ = "automations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    engine: Mapped[str] = mapped_column(String(32), default="kestra")
+    namespace: Mapped[str] = mapped_column(String(128))
+    flow_id: Mapped[str] = mapped_column(String(128))
+    events: Mapped[list] = mapped_column(JSONType, default=list)
+    scope: Mapped[dict] = mapped_column(JSONType, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AutomationEvent(Base):
+    """One incident event for one automation: the outbox row while it is sent, then the run's trace."""
+
+    __tablename__ = "automation_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    automation_id: Mapped[int] = mapped_column(ForeignKey("automations.id", ondelete="CASCADE"), index=True)
+    incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), nullable=True, index=True)
+    event: Mapped[str] = mapped_column(String(64))
+    # pending -> sent (engine accepted) -> success | warning | error (reported back); failed = never delivered
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    http_status: Mapped[int] = mapped_column(Integer, default=0)
+    execution_id: Mapped[str] = mapped_column(String(128), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    steps: Mapped[list] = mapped_column(JSONType, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AutomationCursor(Base):
+    """How far the automation dispatcher has read each kind of incident event (shared between workers)."""
+
+    __tablename__ = "automation_cursors"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(64), default="")
 
 
 @event.listens_for(Asset, "after_insert")

@@ -34,6 +34,7 @@ COMPONENT_LABELS = {
     "chat": "Chat",
     "checks": "Checks",
     "mcp": "MCP",
+    "automation": "Automations",
     "kubernetes": "Kubernetes",
     "power": "Power / environment",
     "blackbox": "Synthetic checks",

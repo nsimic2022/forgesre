@@ -303,6 +303,13 @@ def run_pending_jobs(db: Session, limit: int = 8, lane: str | None = None) -> in
                 payload = dict(row.payload or {})
                 payload["result"] = sync_all(db)
                 row.payload = payload
+            elif row.kind == "automation_send":
+                from app.automation import send_pending
+
+                # POSTs to Kestra webhooks, 5 s each; failures stay on the outbox row for a later retry.
+                payload = dict(row.payload or {})
+                payload["result"] = send_pending(db)
+                row.payload = payload
             elif row.kind == "flow_check":
                 from app.flows import notice_changes, previous_result, run_check
 
