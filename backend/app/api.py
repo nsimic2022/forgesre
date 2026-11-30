@@ -4005,11 +4005,28 @@ async def _http_async(url: str, method: str) -> dict[str, str]:
         }
 
 
+def llm_models_probe() -> dict[str, str]:
+    """GET <model URL>/models with the model server's token and CA (another server may require both)."""
+    url = (settings.llm_url or "").rstrip("/") + "/models"
+    try:
+        response = httpx.get(url, timeout=DOCTOR_HTTP_TIMEOUT, **settings.llm_http())
+    except Exception as exc:  # noqa: BLE001 - a probe reports, never raises
+        return {"status": "error", "why": f"{url}: {str(exc)[:160]}", "test": f"curl -fsS {url}",
+                "fix": "Confirm the model server is running and reachable from this server: ./forgesre doctor"}
+    if response.status_code in (401, 403):
+        return {"status": "error", "why": f"{url} refused the token (HTTP {response.status_code})", "test": f"curl -fsS {url}",
+                "fix": "./forgesre settings set-secret LLM_API_TOKEN (the token the model server expects)"}
+    if response.status_code >= 400:
+        return {"status": "error", "why": f"{url} returned {response.status_code}", "test": f"curl -fsS {url}",
+                "fix": "Check the model server's logs"}
+    return _ok("ok")
+
+
 def _llm_check() -> dict[str, str]:
     """ForgeAI's model server. When it does not answer, say how to install or start it, not just "running?"."""
     if not settings.llm_url:
         return _ok("disabled")
-    row = _http(settings.llm_url.rstrip("/") + "/models", "GET")
+    row = llm_models_probe()
     if row.get("status") == "error" and settings.llm_mode == "bundled":
         row["fix"] = (
             "llama.cpp is not running. Never installed (data/models/ empty, COMPOSE_PROFILES without ai): "

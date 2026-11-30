@@ -123,7 +123,7 @@ def wait_for_model(name: str, timeout_s: int = LOAD_WAIT_S) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
-            r = httpx.get(f"{base}/models", timeout=5.0)
+            r = httpx.get(f"{base}/models", timeout=5.0, **settings.llm_http())
             ids = [str(m.get("id") or "") for m in (r.json().get("data") or [])] if r.status_code == 200 else []
             if any(stem in i.lower() or name.lower() in i.lower() for i in ids):
                 return True

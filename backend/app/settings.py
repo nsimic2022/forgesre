@@ -233,6 +233,21 @@ class Settings(BaseSettings):
         return str(url) if url else None
 
     @property
+    def llm_api_token(self) -> str:
+        """Bearer for a model server elsewhere in the network (LLM_API_TOKEN). Write-only: never shown."""
+        return self._secret("LLM_API_TOKEN")
+
+    @property
+    def llm_ca_file(self) -> str:
+        """PEM bundle that signed the model server's certificate (ai.llm.ca_file); empty = system CAs."""
+        return str(((self.yaml.get("ai") or {}).get("llm") or {}).get("ca_file") or "")
+
+    def llm_http(self) -> dict[str, Any]:
+        """httpx keyword arguments for every call to the local model: token header and CA."""
+        token = self.llm_api_token
+        return {"headers": {"Authorization": f"Bearer {token}"} if token else {}, "verify": self.llm_ca_file or True}
+
+    @property
     def llm_mode(self) -> str:
         """bundled (llama.cpp container on this VM), external, or disabled."""
         return str(((self.yaml.get("ai") or {}).get("llm") or {}).get("mode") or "bundled")

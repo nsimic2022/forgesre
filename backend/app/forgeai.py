@@ -589,8 +589,9 @@ def _provider():
 
     from app.settings import settings
 
+    http = settings.llm_http()
     return make_provider(settings.llm_url if settings.ai_enabled else None, settings.llm_model, timeout=settings.llm_timeout,
-                         thinking=settings.llm_thinking)
+                         thinking=settings.llm_thinking, api_key=settings.llm_api_token, verify=http["verify"])
 
 
 def run(db: Session, task: str, incident: Incident | None = None, *, skill_slug: str = "", actor: str = "system",
@@ -803,7 +804,7 @@ def status(db: Session) -> dict[str, Any]:
                            "timeout_s": settings.llm_timeout, "reachable": None, "loaded_model": "", "why": ""}
     if settings.ai_enabled and settings.llm_url:
         try:
-            r = httpx.get(settings.llm_url.rstrip("/") + "/models", timeout=3.0)
+            r = httpx.get(settings.llm_url.rstrip("/") + "/models", timeout=3.0, **settings.llm_http())
             r.raise_for_status()
             rows = r.json().get("data") or []
             out["reachable"], out["loaded_model"] = True, str(rows[0].get("id")) if rows else ""
@@ -873,7 +874,7 @@ def pulse(db: Session, *, check: bool = True) -> dict[str, Any]:
     local: dict[str, Any] = {"on": on, "model": settings.llm_model, "reachable": None, "why": ""}
     if on and check:
         try:
-            r = httpx.get(settings.llm_url.rstrip("/") + "/models", timeout=2.0)
+            r = httpx.get(settings.llm_url.rstrip("/") + "/models", timeout=2.0, **settings.llm_http())
             r.raise_for_status()
             rows = r.json().get("data") or []
             local["reachable"] = True

@@ -1653,6 +1653,8 @@ def run_investigation(
         settings.llm_url if settings.ai_enabled and use_llm else None,
         settings.llm_model,
         timeout=settings.llm_timeout,
+        api_key=settings.llm_api_token,
+        verify=settings.llm_http()["verify"],
     )
     engine = get_engine(settings.rca_engine, llm=llm)
     result = engine.investigate(ctx)

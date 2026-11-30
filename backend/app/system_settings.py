@@ -245,6 +245,9 @@ REGISTRY: tuple[SettingDef, ...] = (
     _y("ai.llm.mode", "ai", "Where the model runs", "enum", choices=("disabled", "bundled", "external"), help="bundled = local llama.cpp; external = an OpenAI-compatible URL."),
     _y("ai.llm.url", "ai", "Model URL", "url", effective=lambda: settings.llm_url),
     _y("ai.llm.model", "ai", "Model name", effective=lambda: settings.llm_model),
+    _s("LLM_API_TOKEN", "ai", "Model server token",
+       help="Only for a model server on another machine that asks for a Bearer token (llama.cpp --api-key, vLLM --api-key). Never shown."),
+    _y("ai.llm.ca_file", "ai", "Model server CA file", help="PEM file under config/ that signed the model server's HTTPS certificate. Empty = system CAs."),
     _y("ai.llm.timeout_seconds", "ai", "Model timeout (s)", "int", minimum=10, maximum=900, effective=lambda: settings.llm_timeout),
     _y("ai.forgeai.language", "ai", "ForgeAI answer language", "enum", choices=("en", "sr"),
        help="en = English (default, small models answer best in it); sr = Serbian, Latin script. Prompts and checks stay the same."),
@@ -437,7 +440,7 @@ def test_connection(component: str) -> dict[str, Any]:
         "loki": api._loki_check,
         "grafana": api._grafana_check,
         "snmp": api._snmp_check,
-        "llm": lambda: api._http((settings.llm_url or "").rstrip("/") + "/models", "GET")
+        "llm": lambda: api.llm_models_probe()
         if settings.llm_url
         else {"status": "disabled", "detail": "no model URL"},
         "netbox": api._netbox_check,

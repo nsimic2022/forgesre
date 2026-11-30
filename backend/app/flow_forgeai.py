@@ -25,8 +25,12 @@ def _local(db: Session) -> list[dict[str, Any]]:
     net, ok = network_steps(url, what="the model server")
     steps += net
     if ok:
+        http = settings.llm_http()
         models, data = http_step("model", "Model", url + "/models", ok_text="The model server answers.",
+                                 headers=http["headers"], verify=http["verify"],
                                  fix="docker compose logs llm; ./forgesre fetch-llm if no model was downloaded")
+        if models["status"] == "bad" and ("401" in models["detail"] or "403" in models["detail"]):
+            models["fix"] = "The model server wants a token: ./forgesre settings set-secret LLM_API_TOKEN"
         rows = (data or {}).get("data") if isinstance(data, dict) else None
         if rows:
             models["sub"] = str(rows[0].get("id") or "")[:40]
@@ -39,7 +43,7 @@ def _local(db: Session) -> list[dict[str, Any]]:
     bad = [c for c in calls if c.status == "error"]
     rejected = [c for c in calls if c.status == "rejected"]
     rows = [{"at": c.created_at.isoformat() if c.created_at else "", "status": c.status, "error": (c.reason or "")[:160],
-             "subject": f"{c.task} · {c.skill or '-'} · {c.duration_ms or 0} ms"} for c in (bad + rejected + calls)[:15]]
+             "subject": f"{c.task} · {c.skill_slug or '-'} · {c.duration_ms or 0} ms"} for c in (bad + rejected + calls)[:15]]
     steps.append(step("calls", "Answers", f"{len(calls)} in 24 h", "unknown" if not calls else ("bad" if bad and len(bad) == len(calls) else ("warn" if bad else "ok")),
                       (f"{len(calls)} question(s): {sum(c.status == 'used' for c in calls)} used, {len(rejected)} rejected by the checks, {len(bad)} failed."
                        if calls else "No question in the last 24 h."), rows=rows,
