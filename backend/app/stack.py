@@ -87,7 +87,7 @@ _PORT_RE = re.compile(r":(\d{2,5})\b")
 # Bound to 127.0.0.1 by docker-compose.yml (and logging/loki.yml). A rewritten
 # http://<browser-host>:9090 link is dead from a NOC browser, so Health shows the
 # loopback address as text. Core, Grafana, NetBox and Zabbix listen on the LAN.
-APPLIANCE_LOCAL_IDS = frozenset({"prometheus", "alertmanager", "snmp", "loki", "alloy", "llm"})
+APPLIANCE_LOCAL_IDS = frozenset({"prometheus", "alertmanager", "snmp", "loki", "alloy", "llm", "automation"})
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 APPLIANCE_LOCAL_HINT = (
     "Listens on 127.0.0.1 on the appliance only. Open it there, or tunnel: "
@@ -332,6 +332,7 @@ def enrich_components(components: dict[str, Any], host_header: str) -> list[dict
         "snmp": (settings.snmp_exporter_url or "http://127.0.0.1:9116").rstrip("/"),
         "alloy": ALLOY_URL,
         "llm": (settings.llm_url or "http://127.0.0.1:8088/v1").rstrip("/"),
+        "automation": settings.automation_kestra_url,
     }
     prometheus = rewrite_host(raw["prometheus"], hostname)
     alertmanager = rewrite_host(raw["alertmanager"], hostname)
@@ -413,6 +414,12 @@ def enrich_components(components: dict[str, Any], host_header: str) -> list[dict
             "id": "zabbix",
             "gui": (settings.zabbix_url or "") if settings.zabbix_enabled else "",
             "gui_label": "GUI",
+            "metrics": "",
+        },
+        {
+            "id": "automation",
+            "gui": rewrite_host(raw["automation"], hostname) if settings.automation_enabled else "",
+            "gui_label": "Kestra",
             "metrics": "",
         },
         {

@@ -156,12 +156,12 @@ def automations_events(automation_id: int, limit: int = 50, db: Session = Depend
 
 
 @router.get("/incidents/{number}/automations")
-def incident_automations(number: str, db: Session = Depends(get_db), user: User = Depends(_require("read_incidents"))) -> list[dict[str, Any]]:
-    """Viewer: what automations did on this incident (the trace shown on the incident page)."""
+def incident_automations(number: str, db: Session = Depends(get_db), user: User = Depends(_require("read_incidents"))) -> dict[str, Any]:
+    """Viewer: the category automations set and what each run did (the card on the incident page)."""
     incident = _incident(db, number)
     events = db.query(AutomationEvent).filter(AutomationEvent.incident_id == incident.id).order_by(AutomationEvent.id).all()
     autos = {a.id: a for a in db.query(Automation).filter(Automation.id.in_({e.automation_id for e in events})).all()}
-    return [automation.event_dict(e, autos.get(e.automation_id), incident) for e in events]
+    return {"category": incident.category or "", "runs": [automation.event_dict(e, autos.get(e.automation_id), incident) for e in events]}
 
 
 # --- Engine callbacks -----------------------------------------------------------------------------------

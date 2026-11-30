@@ -368,6 +368,7 @@ and is not journaled. Flows today:
 | Oxidized | Settings → DNS → TCP (→ TLS) → Nodes (devices whose last backup failed) → what ForgeSRE follows |
 | ForgeAI model | Local: ForgeAI on → DNS → TCP → Model (which model llama.cpp has loaded) → Answers in 24 h (used, rejected by the checks, failed). Cloud: its settings only; the check never calls a cloud model. Opened also from the *ForgeAI model* card |
 | MCP server | Settings (mcp.enabled, MCP_TOKEN) → Address → Calls (who called, refused or accepted; logged by the MCP guard, never the token) → Data (tool results leave the server to the client's model) |
+| Automations (Kestra) | ForgeSRE → Kestra: Settings → DNS → TCP → Kestra (/ping) → Flows (each active automation's flow exists; a refused login names the fix) → Deliveries (last 24 h). Kestra → ForgeSRE: Callback URL → Calls back (refused ones) → Results (runs that never reported). See [automation.md](automation.md) |
 | Notifications | Escalation (steps with nobody to send to) → On-call → Channels on; e-mail: SMTP settings → DNS → TCP → Sign-in (no mail is sent) → Sent; chat (per channel): webhook host → DNS → TCP → TLS → Posted; web push: subscriptions; SMS. Sent rows show masked recipients (`a…@example.com`); webhook URLs and bodies are never logged. Opened also from Settings › Notifications |
 
 API (Admin): `GET /api/v1/flows` (every flow with its last result), `GET|POST

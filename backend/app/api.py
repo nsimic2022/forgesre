@@ -3399,6 +3399,15 @@ def _automation_check() -> dict[str, Any]:
         db.close()
     if not st["token_set"] or not st["key_set"]:
         return {"status": "warn", "why": "AUTOMATION_TOKEN or KESTRA_WEBHOOK_KEY is empty", "fix": "./update.sh creates both"}
+    try:
+        ping = httpx.get(f"{settings.automation_kestra_url}/ping", timeout=3.0)
+        alive = ping.status_code < 400
+    except httpx.HTTPError:
+        alive = False
+    if not alive:
+        return {"status": "error", "why": f"Kestra does not answer at {settings.automation_kestra_url}",
+                "test": f"curl -fsS {settings.automation_kestra_url}/ping",
+                "fix": "./forgesre optional enable automation (or: docker compose --profile automation logs kestra)"}
     failed = st["last_24h"].get("failed", 0)
     if failed:
         return {"status": "warn", "why": f"{failed} event(s) not delivered to Kestra in 24 h", "fix": "./forgesre automation"}

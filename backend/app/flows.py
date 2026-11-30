@@ -81,14 +81,14 @@ def get(name: str) -> Flow:
 
 
 # Order on the integration map: alarm intake first, then the systems ForgeSRE reads or writes.
-FLOW_ORDER = ("prometheus", "zabbix", "librenms", "snmp", "syslog", "kubernetes", "glpi", "netbox", "oxidized", "notifications", "forgeai", "mcp")
+FLOW_ORDER = ("prometheus", "zabbix", "librenms", "snmp", "syslog", "kubernetes", "glpi", "netbox", "oxidized", "notifications", "forgeai", "mcp", "kestra")
 TARGET_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
 def _load() -> None:
     # Each module calls register() at import.
     from app import (flow_forgeai, flow_glpi, flow_kubernetes, flow_librenms, flow_mcp, flow_netbox,  # noqa: F401
-                     flow_notifications, flow_oxidized, flow_prometheus, flow_snmp, flow_syslog, zabbix_flow)
+                     flow_kestra, flow_notifications, flow_oxidized, flow_prometheus, flow_snmp, flow_syslog, zabbix_flow)
 
 
 def job_key(name: str, target: str | None = None) -> str:

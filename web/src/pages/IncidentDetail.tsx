@@ -1,3 +1,4 @@
+import { IncidentAutomations } from "../components/AutomationsPanel";
 import { ChangesCard } from "../components/ChangesCard";
 import { IncidentKnownErrors } from "../components/KnownErrors";
 import { AskForgeAi } from "../components/AskForgeAi";
@@ -240,6 +241,7 @@ export function IncidentDetailPage() {
               })}
             </Card>
           ) : null}
+          <IncidentAutomations number={data.number} />
           <Card title="Notifications">
             {data.notifications.length === 0 ? <span className="muted">Nothing sent yet.</span> : null}
             <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>

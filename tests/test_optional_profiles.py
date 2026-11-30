@@ -57,7 +57,7 @@ def clone(tmp_path: Path) -> Path:
     (tmp_path / "scripts").mkdir()
     for name in ("optional.sh", "lib-profiles.sh"):
         shutil.copy(ROOT / "scripts" / name, tmp_path / "scripts" / name)
-    for name in ("ensure-netbox-secrets.sh", "ensure-librenms-secrets.sh"):
+    for name in ("ensure-netbox-secrets.sh", "ensure-librenms-secrets.sh", "ensure-automation-secrets.sh"):
         (tmp_path / "scripts" / name).write_text(f"#!/bin/sh\necho {name} >> {tmp_path}/calls.log\n")
         (tmp_path / "scripts" / name).chmod(0o755)
     cli = tmp_path / "forgesre"
@@ -95,3 +95,15 @@ def test_optional_disable_and_enable(clone: Path):
     env = {**os.environ, "PATH": f"{clone / 'bin'}:{os.environ['PATH']}"}
     bad = subprocess.run(["bash", str(clone / "scripts" / "optional.sh"), "enable", "grafana"], cwd=clone, env=env, capture_output=True, text=True)
     assert bad.returncode == 1
+
+
+def test_optional_automation_starts_kestra_and_turns_it_on(clone: Path):
+    out = _run(clone, "enable", "automation")
+    assert "COMPOSE_PROFILES=ai,netbox,librenms,automation" in (clone / ".env").read_text()
+    calls = (clone / "calls.log").read_text()
+    assert "ensure-automation-secrets.sh" in calls and "compose up -d kestra-db kestra" in calls
+    assert "forgesre settings set automation.enabled true" in calls
+    assert "ssh -L 8085:127.0.0.1:8085" in out
+    assert "automation on" in _run(clone, "list")
+    _run(clone, "disable", "automation")
+    assert "automation.enabled false" in (clone / "calls.log").read_text()

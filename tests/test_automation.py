@@ -42,6 +42,21 @@ class FakeKestra:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def do_GET(self) -> None:  # noqa: N802
+                import base64
+
+                if self.path == "/ping":
+                    code, data = 200, b"pong"
+                elif self.headers.get("Authorization") != "Basic " + base64.b64encode(b"admin@forgesre.local:Kpass123").decode():
+                    code, data = 401, b"{}"
+                else:
+                    code = 200 if self.path == "/api/v1/main/flows/forgesre.examples/exchange_triage" else 404
+                    data = b"{}"
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
             def log_message(self, *a) -> None:
                 return
 
@@ -57,11 +72,12 @@ def env(monkeypatch):
     db.query(AutomationEvent).delete()
     db.query(Automation).delete()
     db.query(AutomationCursor).delete()
+    db.query(IntegrationExchange).filter_by(integration="kestra").delete()
     db.commit()
     kestra = FakeKestra()
     cls = type(settings)
     for name, value in {"automation_enabled": True, "automation_token": TOKEN, "kestra_webhook_key": KEY,
-                        "automation_kestra_url": kestra.url}.items():
+                        "automation_kestra_url": kestra.url, "kestra_password": "Kpass123"}.items():
         monkeypatch.setattr(cls, name, property(lambda s, v=value: v))
     tag = uuid4().hex[:6]
     exch = Asset(asset_id=f"exch-{tag}", hostname=f"exch-{tag}", ip="10.1.1.5", type="Windows Server", owner="mail",
@@ -234,7 +250,7 @@ def test_management_roles_and_validation(env):
     db.add(AutomationEvent(automation_id=aid, incident_id=inc.id, event="incident.opened", status="success", summary="ok"))
     db.commit()
     trace = viewer.get(f"/api/v1/incidents/{inc.number}/automations").json()
-    assert trace[0]["automation"] == body["name"] and trace[0]["status"] == "success"
+    assert trace["category"] == "" and trace["runs"][0]["automation"] == body["name"] and trace["runs"][0]["status"] == "success"
     assert viewer.get(f"/api/v1/automations/{aid}/events").json()["events"][0]["incident"] == inc.number
     assert analyst.delete(f"/api/v1/automations/{aid}").status_code == 403
     assert engineer.delete(f"/api/v1/automations/{aid}").status_code == 200
@@ -250,3 +266,54 @@ def test_doctor_and_cli_text(env):
     text = format_automations({"status": automation.status(db), "automations": [{**automation.automation_dict(a), "last": None}
                                                                                 for a in db.query(Automation).all()]})
     assert "Automations: on" in text and "Exchange triage" in text and "never ran" in text and KEY not in text
+
+
+def test_kestra_flow_page_both_directions(env, monkeypatch):
+    from app.flow_kestra import check
+
+    db, kestra, exch, _, tag = env
+    _auto(db)
+    _auto(db, name="Missing one", scope={})
+    db.query(Automation).filter(Automation.name == "Missing one").update({"flow_id": "nope"})
+    db.commit()
+    result = check(db)
+    out = {s["id"]: s for s in result["lanes"][0]["steps"]}
+    assert out["cfg"]["status"] == "ok" and out["ping"]["status"] == "ok"
+    assert out["flows"]["status"] == "bad" and "Missing one" in out["flows"]["detail"]
+    inn = {s["id"]: s for s in result["lanes"][1]["steps"]}
+    assert inn["callback"]["status"] == "ok" and "host.docker.internal" in inn["callback"]["sub"]
+    assert inn["calls"]["status"] == "unknown"
+    monkeypatch.setattr(type(settings), "kestra_password", property(lambda s: "wrong"))
+    out = {s["id"]: s for s in check(db)["lanes"][0]["steps"]}
+    assert out["flows"]["status"] == "bad" and "set-secret KESTRA_ADMIN_PASSWORD" in out["flows"]["fix"]
+    assert "Kpass123" not in json.dumps(out) and KEY not in json.dumps(out)
+
+
+def test_kestra_card_links_to_its_flow_and_hides_behind_ssh():
+    admin = _client("admin")
+    cards = admin.get("/api/v1/integrations", headers={"Host": "forge.example.com"}).json()
+    card = next(c for group in cards.values() for c in group if c["id"] == "automation")
+    assert card["flow"] == "/settings/integrations/kestra"
+    assert "AUTOMATION_TOKEN" in card["settings"] and "automation.enabled" in card["settings"]
+
+
+def test_ensure_kestra_secrets_writes_only_what_kestra_needs(tmp_path):
+    import base64
+    import subprocess
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "ensure-automation-secrets.sh"
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets" / "secrets.env").write_text("AUTOMATION_TOKEN=tok123\nPOSTGRES_PASSWORD=forge-db\n")
+    for _ in range(2):  # idempotent: nothing is rotated on the second run
+        subprocess.run(["bash", str(script)], check=True, env={"FORGESRE_ROOT": str(tmp_path), "PATH": "/usr/bin:/bin"}, capture_output=True)
+    secrets = dict(line.split("=", 1) for line in (tmp_path / "secrets" / "secrets.env").read_text().splitlines())
+    kestra = dict(line.split("=", 1) for line in (tmp_path / "secrets" / "kestra.env").read_text().splitlines())
+    assert set(kestra) == {"DATASOURCES_POSTGRES_PASSWORD", "KESTRA_SERVER_BASIC_AUTH_PASSWORD", "SECRET_FORGESRE_WEBHOOK_KEY", "SECRET_FORGESRE_TOKEN"}
+    assert base64.b64decode(kestra["SECRET_FORGESRE_TOKEN"]).decode() == "tok123"
+    assert kestra["DATASOURCES_POSTGRES_PASSWORD"] == secrets["KESTRA_DB_PASSWORD"] != secrets["POSTGRES_PASSWORD"]
+    pw = secrets["KESTRA_ADMIN_PASSWORD"]
+    assert len(pw) >= 8 and any(c.isupper() for c in pw) and any(c.isdigit() for c in pw)
+    assert "forge-db" not in (tmp_path / "secrets" / "kestra.env").read_text()
+    assert (tmp_path / "secrets" / "kestra-db.env").read_text().strip() == f"POSTGRES_PASSWORD={secrets['KESTRA_DB_PASSWORD']}"
+    assert oct((tmp_path / "secrets" / "kestra.env").stat().st_mode)[-3:] == "600"

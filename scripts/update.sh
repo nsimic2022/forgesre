@@ -68,6 +68,9 @@ if [[ "$LIBRENMS_ON" -eq 1 ]]; then
   echo "Ensuring bundled LibreNMS secrets and data dirs..."
   "$ROOT/scripts/ensure-librenms-secrets.sh"
 fi
+# Kestra's env files exist on every appliance (docker compose reads every service's env_file), and its
+# secrets are created once; Kestra itself only runs with the automation profile.
+"$ROOT/scripts/ensure-automation-secrets.sh" >/dev/null || echo "Could not write secrets/kestra.env (see scripts/ensure-automation-secrets.sh)."
 
 # snmp-exporter and blackbox-exporter always run; NetBox and LibreNMS only with their profile.
 # OFFLINE=1 (--offline) skips docker compose pull.

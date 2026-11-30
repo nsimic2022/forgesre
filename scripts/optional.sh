@@ -19,6 +19,7 @@ Usage: ./forgesre optional [list | enable NAME | disable NAME]
   list              every optional part and whether it is on
   enable netbox     bundled NetBox (DCIM / IPAM, Core read-syncs devices)
   enable librenms   bundled LibreNMS (discovery, ports, neighbours)
+  enable automation Kestra for automations (flows run on incident events), docs/automation.md
   disable NAME      stop it, keep its data in data/, turn the integration off in Settings
 
 Other optional parts have their own command: https (./forgesre https), ai (./forgesre fetch-llm),
@@ -29,11 +30,13 @@ USAGE
 declare -A SERVICES=(
   [netbox]="netbox-redis netbox"
   [librenms]="librenms-db librenms-redis librenms librenms-dispatcher"
+  [automation]="kestra-db kestra"
 )
-declare -A SETTING=([netbox]="inventory.netbox.enabled" [librenms]="inventory.librenms.enabled")
+declare -A SETTING=([netbox]="inventory.netbox.enabled" [librenms]="inventory.librenms.enabled" [automation]="automation.enabled")
 declare -A WHAT=(
   [netbox]="NetBox (DCIM/IPAM)" [librenms]="LibreNMS (discovery)" [https]="HTTPS proxy"
   [ai]="Local model (llama.cpp)" [mailbox]="Mail server + Roundcube" [worker]="Separate worker"
+  [automation]="Automations (Kestra)"
 )
 
 # Turn the integration on or off in Core; Core may still be starting, so say how to do it later.
@@ -46,13 +49,13 @@ cmd="${1:-list}"
 name="${2:-}"
 case "${cmd}" in
   list)
-    for part in netbox librenms https ai mailbox worker; do
+    for part in netbox librenms automation https ai mailbox worker; do
       if profile_on "${part}"; then state="on "; else state="off"; fi
       printf '  %-9s %s  %s\n' "${part}" "${state}" "${WHAT[${part}]}"
     done
     ;;
   enable|disable)
-    [[ -n "${SERVICES[${name}]:-}" ]] || { echo "Choose netbox or librenms." >&2; usage; exit 1; }
+    [[ -n "${SERVICES[${name}]:-}" ]] || { echo "Choose netbox, librenms or automation." >&2; usage; exit 1; }
     if [[ "${cmd}" == "enable" ]]; then
       profile_add "${name}"
       env_set FORGESRE_OPTIONAL_PROFILES 1
@@ -62,6 +65,10 @@ case "${cmd}" in
       core_setting "${SETTING[${name}]}" true
       echo "${WHAT[${name}]} enabled. First start can take several minutes; then ./forgesre doctor."
       if [[ "${name}" == "librenms" ]]; then echo "LibreNMS API token: ./forgesre update creates it once LibreNMS answers."; fi
+      if [[ "${name}" == "automation" ]]; then
+        echo "Kestra listens on 127.0.0.1:8085. From your PC: ssh -L 8085:127.0.0.1:8085 <this server>, then http://localhost:8085"
+        echo "Login admin@forgesre.local; choose its password with ./forgesre settings set-secret KESTRA_ADMIN_PASSWORD, then run this again."
+      fi
     else
       profile_remove "${name}"
       env_set FORGESRE_OPTIONAL_PROFILES 1

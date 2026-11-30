@@ -655,6 +655,80 @@ services:
       - mailbox
     restart: unless-stopped
 
+  kestra-db:
+    # Kestra's own database (profile automation: ./forgesre optional enable automation).
+    # Only on the private network "automation": not reachable from the host or the LAN.
+    image: postgres:16-alpine
+    profiles: [automation]
+    networks: [automation]
+    env_file:
+      # written by scripts/ensure-automation-secrets.sh (install.sh and update.sh run it on every appliance)
+      - secrets/kestra-db.env
+    environment:
+      POSTGRES_USER: kestra
+      POSTGRES_DB: kestra
+    volumes:
+      - ${FORGESRE_DATA:-./data}/kestra/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kestra -d kestra"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  kestra:
+    # Automations engine (Kestra open source, docs/automation.md). UI and API published only on
+    # 127.0.0.1 (engineers use an SSH tunnel); management and gRPC ports stay inside "automation".
+    # No Docker socket: tasks that need Docker cannot run. It reads secrets/kestra.env only, never
+    # the rest of secrets.env. Pinned: bump the tag in git when Kestra must change (./forgesre update pulls it).
+    image: kestra/kestra:v2.0.10
+    profiles: [automation]
+    networks: [automation]
+    command: server standalone
+    ports:
+      - "127.0.0.1:8085:8080"
+    extra_hosts:
+      # Kestra calls ForgeSRE back at http://host.docker.internal:<FORGESRE_HTTP_PORT>/api/v1/automation
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - secrets/kestra.env
+    environment:
+      # Passwords are not here: DATASOURCES_POSTGRES_PASSWORD and KESTRA_SERVER_BASIC_AUTH_PASSWORD
+      # come from secrets/kestra.env (Micronaut maps environment variables onto these keys).
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://kestra-db:5432/kestra
+            driver-class-name: org.postgresql.Driver
+            username: kestra
+        kestra:
+          server:
+            basic-auth:
+              username: admin@forgesre.local
+          repository:
+            type: postgres
+          queue:
+            type: postgres
+          storage:
+            type: local
+            local:
+              base-path: /app/storage
+          tasks:
+            tmp-dir:
+              path: /tmp/kestra-wd/tmp
+          url: http://127.0.0.1:8085/
+    volumes:
+      - kestra-storage:/app/storage
+    depends_on:
+      kestra-db:
+        condition: service_healthy
+    restart: unless-stopped
+
 networks:
   mailbox:
     name: forgesre-mailbox
+  automation:
+    name: forgesre-automation
+
+volumes:
+  kestra-storage:

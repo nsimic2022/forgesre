@@ -189,9 +189,8 @@ def dispatch(db: Session) -> int:
 # --- Sending -----------------------------------------------------------------------------------------
 
 def callback_base() -> str:
-    from app.flows import forgesre_port
-
-    return f"http://127.0.0.1:{forgesre_port()}/api/v1/automation"
+    """Base URL Kestra uses to call back (automation.callback_url; default via Docker's host gateway)."""
+    return settings.automation_callback_url
 
 
 def webhook_url(auto: Automation) -> str:

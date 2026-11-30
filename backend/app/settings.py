@@ -520,6 +520,32 @@ class Settings(BaseSettings):
         return str((kestra.get("webhook_path") if isinstance(kestra, dict) else "") or default)
 
     @property
+    def automation_api_prefix(self) -> str:
+        """Kestra API prefix with its tenant (OSS: /api/v1/main)."""
+        kestra = self._automation().get("kestra") or {}
+        return str((kestra.get("api_prefix") if isinstance(kestra, dict) else "") or "/api/v1/main").rstrip("/")
+
+    @property
+    def automation_callback_url(self) -> str:
+        """Where Kestra calls ForgeSRE back. Kestra runs in its own Docker network, so the host is
+        host.docker.internal (Docker's host gateway); behind HTTPS-only set system.public_url's /api/v1/automation."""
+        raw = str(self._automation().get("callback_url") or "")
+        if raw:
+            return raw.rstrip("/")
+        port = os.environ.get("FORGESRE_HTTP_PORT") or "8080"
+        return f"http://host.docker.internal:{port}/api/v1/automation"
+
+    @property
+    def kestra_user(self) -> str:
+        kestra = self._automation().get("kestra") or {}
+        return str((kestra.get("user") if isinstance(kestra, dict) else "") or "admin@forgesre.local")
+
+    @property
+    def kestra_password(self) -> str:
+        """Kestra's login (basic auth) password, KESTRA_ADMIN_PASSWORD. Never shown."""
+        return self._secret("KESTRA_ADMIN_PASSWORD")
+
+    @property
     def automation_token(self) -> str:
         """Bearer the engine uses to call ForgeSRE back (AUTOMATION_TOKEN). Never shown."""
         return self._secret("AUTOMATION_TOKEN")

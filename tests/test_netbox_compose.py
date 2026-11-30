@@ -705,6 +705,8 @@ _COMPOSE_IMAGE_PINS = {
     "embed": "ghcr.io/ggml-org/llama.cpp:server-b11718",
     "mailserver": "ghcr.io/docker-mailserver/docker-mailserver:15.1.0",
     "roundcube": "roundcube/roundcubemail:1.6.11-apache",
+    "kestra-db": "postgres:16-alpine",
+    "kestra": "kestra/kestra:v2.0.10",
 }
 
 

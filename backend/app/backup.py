@@ -48,6 +48,7 @@ EXCLUDED_ALWAYS = [
     "Nested archives under data/backups/",
     "Optional mailbox mailboxes (data/dms) unless you copy them separately",
     "NetBox database (same Postgres instance, database netbox) and data/netbox media",
+    "Kestra database (data/kestra/db): keep flows in Git, or export them in Kestra (Flows › Export)",
 ]
 
 
