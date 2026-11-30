@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from app.api import router as api_router
+from app.automation_api import router as automation_router
 from app.db import Base, SessionLocal, engine
 from app.journal import maybe_prune_old, prune_older_than, report
 from app.inventory import seed_demo_candidate, sync_netbox
@@ -175,7 +176,7 @@ def escalation_tick(db: Session) -> list[str]:
         ("chat resolved", sweep_resolved), ("tickets resolved", tickets_resolved),
         ("ticket sync", _queue_ticket_sync), ("oxidized sync", _queue_oxidized_sync),
         ("health checks", _queue_health_checks), ("k8s sync", _queue_k8s_sync), ("snmp apply", _queue_snmp_apply),
-        ("integration flows", _queue_flows),
+        ("integration flows", _queue_flows), ("automations", _dispatch_automations),
     )
     failed = []
     for name, step in steps:
@@ -219,6 +220,13 @@ def _queue_health_checks(db: Session) -> None:
     _health_last = time.monotonic()
     enqueue(db, "health_checks", "appliance", object_type="checks")
     db.commit()
+
+
+def _dispatch_automations(db: Session) -> None:
+    """Leader only: turn new incident events into automation outbox rows and queue the sender (app.automation)."""
+    from app.automation import dispatch
+
+    dispatch(db)
 
 
 def _queue_flows(db: Session) -> None:
@@ -391,6 +399,7 @@ def create_app() -> FastAPI:
     _mount_web_app(app)
     app.mount("/mcp", asgi_app(mcp))  # read-only MCP; 404 until mcp.enabled and MCP_TOKEN are set
     app.include_router(api_router)
+    app.include_router(automation_router)
     app.include_router(web_router)
     from app.api import librenms_webhook, zabbix_webhook
 

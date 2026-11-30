@@ -498,6 +498,37 @@ class Settings(BaseSettings):
         raw = self.yaml.get("flows") or {}
         return bool(raw.get("ai", True)) if isinstance(raw, dict) else True
 
+    def _automation(self) -> dict[str, Any]:
+        raw = self.yaml.get("automation") or {}
+        return raw if isinstance(raw, dict) else {}
+
+    @property
+    def automation_enabled(self) -> bool:
+        """Send incident events to the automation engine (automation.enabled, off by default)."""
+        return bool(self._automation().get("enabled", False))
+
+    @property
+    def automation_kestra_url(self) -> str:
+        kestra = self._automation().get("kestra") or {}
+        return str((kestra.get("url") if isinstance(kestra, dict) else "") or "http://127.0.0.1:8085").rstrip("/")
+
+    @property
+    def automation_webhook_path(self) -> str:
+        """Kestra's webhook URL path; {namespace}, {flow_id} and {key} are filled in per automation."""
+        kestra = self._automation().get("kestra") or {}
+        default = "/api/v1/main/executions/webhook/{namespace}/{flow_id}/{key}"
+        return str((kestra.get("webhook_path") if isinstance(kestra, dict) else "") or default)
+
+    @property
+    def automation_token(self) -> str:
+        """Bearer the engine uses to call ForgeSRE back (AUTOMATION_TOKEN). Never shown."""
+        return self._secret("AUTOMATION_TOKEN")
+
+    @property
+    def kestra_webhook_key(self) -> str:
+        """Key in the Kestra webhook URL of every ForgeSRE automation (KESTRA_WEBHOOK_KEY). Never shown."""
+        return self._secret("KESTRA_WEBHOOK_KEY")
+
     @property
     def zabbix_webhook_token(self) -> str:
         """Bearer for POST /api/v1/webhooks/zabbix. Separate from ALERTMANAGER_WEBHOOK_TOKEN."""
