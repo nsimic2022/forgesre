@@ -676,6 +676,19 @@ services:
       retries: 10
     restart: unless-stopped
 
+  kestra-init:
+    # One-shot, before kestra: a new named volume belongs to root, but Kestra runs as user "kestra"
+    # and must create /app/storage/plugins. Gives the volume to that user and exits; Kestra itself
+    # stays non-root. Same pinned image, no network, no secrets.
+    image: kestra/kestra:v2.0.10
+    profiles: [automation]
+    user: "0"
+    network_mode: none
+    entrypoint: ["sh", "-c", "chown -R kestra:kestra /app/storage"]
+    volumes:
+      - kestra-storage:/app/storage
+    restart: "no"
+
   kestra:
     # Automations engine (Kestra open source, docs/automation.md). UI and API published only on
     # 127.0.0.1 (engineers use an SSH tunnel); management and gRPC ports stay inside "automation".
@@ -722,6 +735,8 @@ services:
     depends_on:
       kestra-db:
         condition: service_healthy
+      kestra-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 networks:
