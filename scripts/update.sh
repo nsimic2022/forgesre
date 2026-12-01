@@ -104,6 +104,18 @@ netbox_launch_hash() {
   ) | sha256sum | awk '{print $1}'
 }
 
+# .env keys newer than this appliance, with their real default, so Settings › Server shows them.
+# GRAFANA_ANONYMOUS: Grafana used to open without a sign-in; from this version it asks for one.
+if [[ -f "$ROOT/.env" ]]; then
+  if ! grep -q '^GRAFANA_ANONYMOUS=' "$ROOT/.env"; then
+    printf '\n# Grafana without sign-in (true = anyone who reaches the port sees every dashboard)\nGRAFANA_ANONYMOUS=false\n' >> "$ROOT/.env"
+    echo "Grafana now asks for a sign-in (user admin, password: GRAFANA_ADMIN_PASSWORD). To keep it open: set GRAFANA_ANONYMOUS=true in .env or Settings › Server."
+  fi
+  if ! grep -q '^PROMETHEUS_RETENTION=' "$ROOT/.env"; then
+    printf '\n# How long Prometheus keeps metrics (7d 15d 30d 60d 90d 180d 365d)\nPROMETHEUS_RETENTION=15d\n' >> "$ROOT/.env"
+  fi
+fi
+
 # STAMP = Core input hash from the last build; cur = hash now; need_build = 1 when they differ.
 STAMP="$ROOT/data/.core-image.stamp"
 mkdir -p "$ROOT/data"

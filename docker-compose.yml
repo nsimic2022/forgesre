@@ -1,6 +1,15 @@
+# Every container's log (docker logs) is capped: 3 files of 20 MB, the oldest is dropped.
+# Without it Docker keeps the whole log and slowly fills the disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
 services:
   postgres:
     # postgres:16-alpine plus pgvector (ForgeAI document search); built locally, same data directory.
+    logging: *default-logging
     build: ./postgres
     network_mode: host
     environment:
@@ -18,6 +27,7 @@ services:
     restart: unless-stopped
 
   core:
+    logging: *default-logging
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -82,13 +92,15 @@ services:
     restart: unless-stopped
 
   prometheus:
+    logging: *default-logging
     image: prom/prometheus:v2.54.1
     user: "0"
     network_mode: host
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
-      - --storage.tsdb.retention.time=15d
+      # How long metrics are kept (.env PROMETHEUS_RETENTION). Shorter deletes older data for good.
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
       - --web.enable-lifecycle
       - --web.listen-address=127.0.0.1:9090
     volumes:
@@ -101,6 +113,7 @@ services:
     restart: unless-stopped
 
   alertmanager:
+    logging: *default-logging
     image: prom/alertmanager:v0.27.0
     user: "0"
     network_mode: host
@@ -122,6 +135,7 @@ services:
 
   snmp-exporter:
     # Default stack service (not a profile). Host network publishes 127.0.0.1:9116.
+    logging: *default-logging
     image: prom/snmp-exporter:v0.26.0
     user: "0"
     network_mode: host
@@ -141,6 +155,7 @@ services:
   proxy:
     # HTTPS front for the UI and API (profile https: ./forgesre https on). TLS with the certificate in
     # ${FORGESRE_DATA}/tls; plain HTTP on FORGESRE_HTTP_PORT stays for agents and webhooks unless "https only".
+    logging: *default-logging
     image: caddy:2.8.4-alpine
     profiles: [https]
     network_mode: host
@@ -166,6 +181,7 @@ services:
 
   blackbox-exporter:
     # Synthetic checks (HTTP, TCP, DNS, ping). Host network publishes 127.0.0.1:9115; NET_RAW for ping.
+    logging: *default-logging
     image: prom/blackbox-exporter:v0.25.0
     user: "0"
     network_mode: host
@@ -184,6 +200,7 @@ services:
     restart: unless-stopped
 
   loki:
+    logging: *default-logging
     image: grafana/loki:3.4.2
     user: "0"
     network_mode: host
@@ -196,6 +213,7 @@ services:
   alloy:
     # Host network so syslog can bind UDP/TCP 514. Alloy's own UI stays on 127.0.0.1:12345.
     # Root (user 0) is required to bind port 514. Loki push target stays 127.0.0.1:3100.
+    logging: *default-logging
     image: grafana/alloy:v1.7.5
     user: "0"
     network_mode: host
@@ -215,6 +233,7 @@ services:
   # Read-only window on Docker for Settings › Containers and the doctor row: GET on containers only
   # (list, inspect, logs), no POST, no other API. Published on 127.0.0.1 only, for Core.
   docker-ro:
+    logging: *default-logging
     image: tecnativa/docker-socket-proxy:v0.4.1
     environment:
       CONTAINERS: 1
@@ -229,6 +248,7 @@ services:
     restart: unless-stopped
 
   grafana:
+    logging: *default-logging
     image: grafana/grafana:11.4.0
     user: "0"
     network_mode: host
@@ -236,7 +256,9 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      # Off: Grafana asks for a sign-in. "true" lets anyone who reaches the port see every
+      # dashboard as Viewer (.env GRAFANA_ANONYMOUS). ForgeSRE's wall screen does not need it.
+      GF_AUTH_ANONYMOUS_ENABLED: ${GRAFANA_ANONYMOUS:-false}
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/forgesre-overview.json
       GF_SERVER_HTTP_PORT: ${GRAFANA_PORT:-3000}
@@ -251,6 +273,7 @@ services:
 
   netbox-redis:
     # Default stack (not a profile). NetBox needs Redis; ForgeSRE Core does not.
+    logging: *default-logging
     image: redis:7-alpine
     profiles: [netbox]  # optional: ./forgesre optional
     network_mode: host
@@ -274,6 +297,7 @@ services:
 
   netbox-db-init:
     # CREATE DATABASE netbox on the existing Postgres. Does not touch database forgesre.
+    logging: *default-logging
     image: postgres:16-alpine
     profiles: [netbox]  # optional: ./forgesre optional
     network_mode: host
@@ -295,6 +319,7 @@ services:
     # First boot runs Django migrations — doctor stays yellow until /login/ answers.
     # Pin is NetBox 4.6.9 + netbox-docker 5.0.2 (Granian, user netbox). The old
     # v4.4-3.2.0 tag never existed on Docker Hub (3.2.0 was v4.2 / nginx unit).
+    logging: *default-logging
     image: docker.io/netboxcommunity/netbox:v4.6.9-5.0.2
     profiles: [netbox]  # optional: ./forgesre optional
     network_mode: host
@@ -362,6 +387,7 @@ services:
     # Bundled LibreNMS MariaDB on 127.0.0.1:3307 (Postgres keeps 5432).
     # Pin 11.4.13 (Hub). Command is flags only — MariaDB 11.4 CMD is mariadbd, not mysqld
     # (`mysqld` as command made compose service librenms-db-1 exit Error after pull).
+    logging: *default-logging
     image: mariadb:11.4.13
     profiles: [librenms]  # optional: ./forgesre optional
     network_mode: host
@@ -395,6 +421,7 @@ services:
     restart: unless-stopped
 
   librenms-redis:
+    logging: *default-logging
     image: redis:7-alpine
     profiles: [librenms]  # optional: ./forgesre optional
     network_mode: host
@@ -417,6 +444,7 @@ services:
   librenms:
     # Discovery inventory only. snmp_exporter still scrapes Prometheus metrics.
     # Pin 26.10.2 (Hub, 25 Oct 2026). UI on 127.0.0.1:8000 (NetBox stays :8001).
+    logging: *default-logging
     image: librenms/librenms:26.10.2
     profiles: [librenms]  # optional: ./forgesre optional
     network_mode: host
@@ -463,6 +491,7 @@ services:
     restart: unless-stopped
 
   librenms-dispatcher:
+    logging: *default-logging
     image: librenms/librenms:26.10.2
     profiles: [librenms]  # optional: ./forgesre optional
     network_mode: host
@@ -499,6 +528,7 @@ services:
   llm:
     # CPU server, pinned bNNNN. The floating :server tag moves daily (~300MB).
     # Bump this tag in git when llama.cpp must change; ./forgesre update then pulls.
+    logging: *default-logging
     image: ghcr.io/ggml-org/llama.cpp:server-b11718
     profiles: ["ai"]
     network_mode: host
@@ -521,6 +551,7 @@ services:
   llm-gpu:
     # NVIDIA GPU build of the same server (profile ai-gpu instead of ai: ./forgesre gpu on).
     # Needs the NVIDIA driver and the NVIDIA Container Toolkit on the host. Same port 8088.
+    logging: *default-logging
     image: ghcr.io/ggml-org/llama.cpp:server-cuda-b11718
     profiles: ["ai-gpu"]
     network_mode: host
@@ -548,6 +579,7 @@ services:
 
   embed:
     # Local embeddings for ForgeAI document search (nomic-embed-text, ~150 MB) on 127.0.0.1:8089.
+    logging: *default-logging
     image: ghcr.io/ggml-org/llama.cpp:server-b11718
     profiles: ["ai", "ai-gpu"]
     network_mode: host
@@ -567,6 +599,7 @@ services:
   # Optional: background loops (escalation, reports, jobs, ForgeAI, discovery, syncs) in their own
   # process. COMPOSE_PROFILES=...,worker and FORGESRE_CORE_ROLE=web in .env; see docs/architecture.md.
   worker:
+    logging: *default-logging
     profiles: ["worker"]
     build:
       context: .
@@ -595,6 +628,7 @@ services:
     # Optional. Off unless COMPOSE_PROFILES includes mailbox.
     # ./forgesre mailbox starts this + Roundcube. Core SMTP (Gmail/Outlook) stays
     # unchanged unless you pass --bind-core.
+    logging: *default-logging
     image: ghcr.io/docker-mailserver/docker-mailserver:15.1.0
     profiles: ["mailbox"]
     hostname: mail.${MAIL_DOMAIN:-forgesre.local}
@@ -632,6 +666,7 @@ services:
 
   roundcube:
     # Webmail client for the mailbox profile. ForgeSRE has no IMAP inbox.
+    logging: *default-logging
     image: roundcube/roundcubemail:1.6.11-apache
     profiles: ["mailbox"]
     ports:
@@ -658,6 +693,7 @@ services:
   kestra-db:
     # Kestra's own database (profile automation: ./forgesre optional enable automation).
     # Only on the private network "automation": not reachable from the host or the LAN.
+    logging: *default-logging
     image: postgres:16-alpine
     profiles: [automation]
     networks: [automation]
@@ -680,6 +716,7 @@ services:
     # One-shot, before kestra: a new named volume belongs to root, but Kestra runs as user "kestra"
     # and must create /app/storage/plugins. Gives the volume to that user and exits; Kestra itself
     # stays non-root. Same pinned image, no network, no secrets.
+    logging: *default-logging
     image: kestra/kestra:v2.0.10
     profiles: [automation]
     user: "0"
@@ -694,6 +731,7 @@ services:
     # 127.0.0.1 (engineers use an SSH tunnel); management and gRPC ports stay inside "automation".
     # No Docker socket: tasks that need Docker cannot run. It reads secrets/kestra.env only, never
     # the rest of secrets.env. Pinned: bump the tag in git when Kestra must change (./forgesre update pulls it).
+    logging: *default-logging
     image: kestra/kestra:v2.0.10
     profiles: [automation]
     networks: [automation]

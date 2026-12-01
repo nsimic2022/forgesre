@@ -177,6 +177,8 @@ ponovo uključuje integraciju.
 | `FORGESRE_CORE_ROLE` | all | `web` kad petlje u pozadini radi poseban `worker` servis |
 | `POSTGRES_PASSWORD` | iz secrets | Kopija za Compose; prava vrednost je u `secrets/secrets.env` |
 | `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD` | 3000 | Port i (kopija) lozinke Grafane |
+| `GRAFANA_ANONYMOUS` | false | `true`: Grafana bez prijave (svako ko dođe do porta vidi sve dashboard-e) |
+| `PROMETHEUS_RETENTION` | 15d | Koliko dugo se čuvaju metrike; kraće trajno briše starije podatke |
 | `NETBOX_PORT`, `NETBOX_URL` | 8001 | Port ugrađenog NetBox-a i adresa koju Core zove |
 | `NETBOX_SUPERUSER_*`, `NETBOX_DB_PASSWORD`, `NETBOX_REDIS_PASSWORD`, `NETBOX_SECRET_KEY`, `NETBOX_API_TOKEN`, `NETBOX_API_TOKEN_PEPPER` | install | NetBox nalog, baza i API token (kopije iz secrets) |
 | `LIBRENMS_URL` | http://127.0.0.1:8000 | Gde Core zove LibreNMS |

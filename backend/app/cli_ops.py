@@ -973,12 +973,14 @@ SETTABLE_SECRETS = (
     "LIBRENMS_API_TOKEN", "NETBOX_API_TOKEN", "SMTP_USERNAME", "SMTP_PASSWORD",
     "SLACK_WEBHOOK_URL", "TEAMS_WEBHOOK_URL", "DISCORD_WEBHOOK_URL", "CHANGES_WEBHOOK_TOKEN", "MCP_TOKEN", "LLM_API_TOKEN", "AUTOMATION_TOKEN", "KESTRA_WEBHOOK_KEY", "KESTRA_ADMIN_PASSWORD",
     "LDAP_BIND_PASSWORD", "OIDC_CLIENT_SECRET", "CLOUD_LLM_API_KEY", "SMS_GATEWAY_TOKEN", "TICKET_WEBHOOK_TOKEN", "OXIDIZED_TOKEN", "BACKUP_S3_ACCESS_KEY", "BACKUP_S3_SECRET_KEY",
-    "ZABBIX_WEBHOOK_TOKEN",
+    "ZABBIX_WEBHOOK_TOKEN", "GRAFANA_ADMIN_PASSWORD",
 )
+# Secrets docker compose reads from .env as well (install writes both copies); set-secret keeps them equal.
+MIRRORED_IN_DOTENV = ("GRAFANA_ADMIN_PASSWORD",)
 
 
-def write_secret(path: Path, key: str, value: str) -> None:
-    """Set KEY=value in a dotenv file, keeping every other line and mode 600."""
+def write_secret(path: Path, key: str, value: str, *, keep_mode: bool = False) -> None:
+    """Set KEY=value in a dotenv file, keeping every other line; mode 600 unless ``keep_mode`` (.env)."""
     if key not in SETTABLE_SECRETS and not re.fullmatch(r"K8S_TOKEN_[A-Z0-9_]+", key):
         raise SystemExit(f"{key} is not a settable secret. Choose one of: {', '.join(SETTABLE_SECRETS)}")
     value = value.rstrip("\n")
@@ -997,7 +999,8 @@ def write_secret(path: Path, key: str, value: str) -> None:
         out.append(f"{key}={value.strip()}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
-    path.chmod(0o600)
+    if not keep_mode:
+        path.chmod(0o600)
 
 
 def format_settings(data: dict[str, Any]) -> str:
@@ -1600,7 +1603,11 @@ def main(argv: list[str] | None = None) -> None:
     elif command == "set-secret":
         if len(rest) != 2:
             raise SystemExit("usage: cli_ops <port> set-secret <KEY> <secrets.env path>  (value on stdin)")
-        write_secret(Path(rest[1]), rest[0], sys.stdin.readline())
+        value = sys.stdin.readline()
+        write_secret(Path(rest[1]), rest[0], value)
+        dotenv = Path(rest[1]).resolve().parent.parent / ".env"
+        if rest[0] in MIRRORED_IN_DOTENV and dotenv.is_file():
+            write_secret(dotenv, rest[0], value, keep_mode=True)
     elif command == "logout":
         cmd_logout()
     elif command == "login":

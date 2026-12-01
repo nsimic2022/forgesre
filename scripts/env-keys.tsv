@@ -8,6 +8,8 @@ FORGESRE_LLM_CTX	int	2048	65536	.	llm,llm-gpu
 FORGESRE_LLM_GPU_LAYERS	int	0	999	.	llm-gpu
 FORGESRE_EMBED_THREADS	int	1	16	.	embed
 GRAFANA_PORT	port	1024	65535	.	grafana
+GRAFANA_ANONYMOUS	enum	.	.	false|true	grafana
+PROMETHEUS_RETENTION	enum	.	.	7d|15d|30d|60d|90d|180d|365d	prometheus
 ROUNDCUBE_PORT	port	1024	65535	.	roundcube
 FORGESRE_BACKUP_KEEP	int	1	365	.	.
 FORGESRE_OFFBOX	enum	.	.	-|dir|s3	.

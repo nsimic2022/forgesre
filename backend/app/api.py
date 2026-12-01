@@ -3571,7 +3571,7 @@ def _doctor_payload_fresh() -> dict[str, Any]:
         # Same GET /api/v1/health as doctor.sh (that CLI row is labeled Core API).
         "core": _core_check(),
         "postgres": _probe_sql(),
-        "prometheus": _http(f"{settings.prometheus_url}/-/ready", "GET"),
+        "prometheus": _prometheus_check(),
         "alertmanager": _http(f"{settings.alertmanager_url}/-/ready", "GET"),
         "loki": _loki_check(),
         "alloy": _alloy_check(),
@@ -3661,13 +3661,31 @@ def _containers_check() -> dict[str, Any]:
     return doctor_row()
 
 
+def grafana_anonymous_probe(health_url: str) -> bool | None:
+    """True when Grafana lists dashboards without a sign-in (anonymous Viewer), False when it asks for one,
+    None when it cannot tell. 3 s; asks for one dashboard, sends no credentials."""
+    url = health_url.replace("/api/health", "/api/search?limit=1")
+    try:
+        response = httpx.get(url, timeout=3.0)
+    except Exception:  # noqa: BLE001 - a probe reports, never raises
+        return None
+    if response.status_code == 200:
+        return True
+    return False if response.status_code in (401, 403) else None
+
+
 def _grafana_check() -> dict[str, str]:
-    """Grafana is graphs only. Down is yellow warn — not a Prometheus / alarm-path FAIL."""
+    """Grafana is graphs only. Down is yellow warn — not a Prometheus / alarm-path FAIL.
+    Open without a sign-in is a yellow warn too: anyone who reaches the port sees every dashboard."""
     if not settings.grafana_enabled:
         return _ok("disabled")
     url = grafana_health_url()
     result = _http(url, "GET")
     if result.get("status") == "ok":
+        if grafana_anonymous_probe(url):
+            return {"status": "warn", "why": "Grafana opens without a sign-in: anyone who reaches its port sees every dashboard.",
+                    "test": f"curl -s -o /dev/null -w '%{{http_code}}' {url.replace('/api/health', '/api/search?limit=1')}",
+                    "fix": "GRAFANA_ANONYMOUS=false in .env (Settings › Server), then docker compose up -d grafana"}
         return result
     why = str(result.get("why") or "unreachable")
     result["status"] = "warn"
@@ -3681,6 +3699,26 @@ def _grafana_check() -> dict[str, str]:
         "docker compose up -d grafana  (optional; incidents still fire without Grafana)",
     )
     return result
+
+
+def _prometheus_check() -> dict[str, str]:
+    """Prometheus ready, plus how long it keeps metrics (its own flag, so a forgotten restart shows)."""
+    result = _http(f"{settings.prometheus_url}/-/ready", "GET")
+    if result.get("status") != "ok":
+        return result
+    try:
+        flags = httpx.get(f"{settings.prometheus_url}/api/v1/status/flags", timeout=3.0).json().get("data") or {}
+        kept = str(flags.get("storage.tsdb.retention.time") or "")
+    except Exception:  # noqa: BLE001 - the retention line is extra
+        kept = ""
+    from app.env_catalog import read_dotenv
+
+    # .env itself, not Core's environment: Settings › Server changes it without restarting Core
+    wanted = (read_dotenv().get("PROMETHEUS_RETENTION") or os.environ.get("PROMETHEUS_RETENTION") or "").strip()
+    if kept and wanted and kept != wanted:
+        return {"status": "warn", "why": f"Prometheus keeps metrics for {kept}, .env asks for {wanted}.",
+                "fix": "docker compose up -d prometheus  (a restart alone keeps the old setting)"}
+    return {"status": "ok", "why": f"metrics kept for {kept}"} if kept else result
 
 
 def _core_check() -> dict[str, str]:

@@ -126,8 +126,8 @@ def rewrite_host(url: str, hostname: str) -> str:
 def grafana_open_url(hostname: str, public_url: str | None = None) -> str:
     """LAN Grafana URL that lands on the provisioned overview dashboard.
 
-    Bundled Grafana allows anonymous Viewer so this opens the dashboard
-    without the login form. Admin password still works on /login.
+    With GRAFANA_ANONYMOUS=true this opens the dashboard without the login form; otherwise
+    Grafana asks for a sign-in first and then lands on it.
     """
     base = rewrite_host(public_url or settings.grafana_public_url, hostname).rstrip("/")
     if not base:

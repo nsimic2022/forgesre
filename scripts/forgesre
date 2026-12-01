@@ -1583,6 +1583,14 @@ case "$cmd" in
       [[ -n "$key" ]] || { echo "usage: ./forgesre settings set-secret KEY" >&2; exit 2; }
       if [[ -t 0 ]]; then read -r -s -p "New value for $key: " value; echo; else read -r value; fi
       printf '%s\n' "$value" | run_cli_ops set-secret "$key" "$ROOT/secrets/secrets.env"
+      if [[ "$key" == "GRAFANA_ADMIN_PASSWORD" ]]; then
+        # Grafana reads the variable only on its first start; change the stored admin password too.
+        if printf '%s\n' "$value" | timeout 60 docker compose exec -T grafana grafana cli admin reset-admin-password --password-from-stdin >/dev/null 2>&1; then
+          echo "Grafana: user admin now signs in with the new password."
+        else
+          echo "Saved, but Grafana did not take it (not running?). Start it (docker compose up -d grafana) and run this again." >&2
+        fi
+      fi
       unset value
       echo "Saved $key in secrets/secrets.env. Restarting Core so it reads the new value."
       docker compose up -d --force-recreate core
