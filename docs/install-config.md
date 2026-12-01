@@ -176,7 +176,7 @@ Credentials: `installation-report.md` and `secrets/secrets.env`.
 From a laptop use the **VM IP**:
 
 - ForgeSRE: `http://<VM-IP>:8080`
-- Grafana: `http://<VM-IP>:3000` (user `admin`)
+- Grafana: `http://<VM-IP>:3000` (user `admin`; sign-in required unless `GRAFANA_ANONYMOUS=true`, see §10)
 - NetBox: `http://<VM-IP>:8001` (user `admin`, email `admin@forgesre.local`; password in `secrets/secrets.env`)
 - LibreNMS: `http://<VM-IP>:8000` (Discovery SNMP Identify; token `LIBRENMS_API_TOKEN`)
 
@@ -421,6 +421,8 @@ Written by `./install.sh` from the example. Full key list and comments live in t
 | Compose profiles | `COMPOSE_PROFILES`, `FORGESRE_LLM_THREADS` | Optional `ai` / `mailbox` |
 | Postgres | `POSTGRES_PASSWORD` | Compose `${VAR}` mirror — canonical in `secrets/secrets.env` |
 | Grafana | `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD` | Grafana listen port + Compose password mirror |
+| Grafana | `GRAFANA_ANONYMOUS` (`false`) | `true`: anyone who reaches the Grafana port sees every dashboard as Viewer, without a sign-in. ForgeSRE's wall screen (NOC › Wall screen) does not need it. Doctor shows yellow while it is on |
+| Prometheus | `PROMETHEUS_RETENTION` (`15d`) | How long metrics are kept: 7d 15d 30d 60d 90d 180d 365d. **Shorter deletes older data for good.** Apply with `docker compose up -d prometheus` (a restart keeps the old value); doctor's Prometheus row shows the value in use |
 | NetBox | `NETBOX_PORT`, `NETBOX_URL`, `NETBOX_*` | Bundled NetBox port/URL + Compose secret mirrors |
 | Generated monitoring | `PROMETHEUS_CONFIG`, `ALERTMANAGER_CONFIG`, … | Under `FORGESRE_DATA` |
 | Optional mailbox | `MAIL_DOMAIN`, … (commented) | When `./forgesre mailbox` is enabled |
@@ -495,8 +497,12 @@ docker compose up -d --force-recreate grafana
 ```
 
 3. **ForgeSRE UI admin (`FORGESRE_ADMIN_PASSWORD`):** changing the file after first boot does **not** update Postgres. Seed only creates the user when that email is absent. Change the password in **Administration → users**, or delete the user row and recreate Core so seed runs again. If the CLI still uses the secrets-file fallback (no `./forgesre login` session), keep `FORGESRE_ADMIN_PASSWORD` matching the password you actually type.
-4. **NetBox UI (`NETBOX_SUPERUSER_PASSWORD`):** first boot creates the Django superuser. Changing the env later may not rewrite an existing NetBox user — rotate inside the NetBox UI at `:8001` when needed, then keep secrets in sync for documentation/CLI.
-5. **Postgres / Redis data passwords:** changing them after volumes exist usually requires aligning the DB role password with the new secret (or a controlled reset). Prefer rotating before production data lands, or follow a deliberate Postgres `ALTER USER` + recreate path. Never re-run `./install.sh` on a live box (it regenerates secrets).
+4. **Grafana admin (`GRAFANA_ADMIN_PASSWORD`):** Grafana reads the variable only on its first start. Use `./forgesre settings set-secret GRAFANA_ADMIN_PASSWORD`: it saves both copies (`secrets.env`, `.env`) and changes the stored password in the running Grafana. Sign in as `admin`.
+5. **NetBox UI (`NETBOX_SUPERUSER_PASSWORD`):** first boot creates the Django superuser. Changing the env later may not rewrite an existing NetBox user — rotate inside the NetBox UI at `:8001` when needed, then keep secrets in sync for documentation/CLI.
+6. **Postgres / Redis data passwords:** changing them after volumes exist usually requires aligning the DB role password with the new secret (or a controlled reset). Prefer rotating before production data lands, or follow a deliberate Postgres `ALTER USER` + recreate path. Never re-run `./install.sh` on a live box (it regenerates secrets).
+
+Container logs (`docker logs`, `./forgesre logs`) are capped at 3 files of 20 MB per container
+(`x-logging` in `docker-compose.yml`); older lines are dropped. Long-term logs are in Loki.
 
 ---
 

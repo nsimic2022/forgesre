@@ -201,6 +201,8 @@ so the services pick it up.
 | `FORGESRE_CORE_ROLE` | all | `web` when a separate `worker` service runs the background loops |
 | `POSTGRES_PASSWORD` | from secrets | Copy for Compose; the real value is in `secrets/secrets.env` |
 | `GRAFANA_PORT`, `GRAFANA_ADMIN_PASSWORD` | 3000 | Grafana port and (copy of the) password |
+| `GRAFANA_ANONYMOUS` | false | `true`: Grafana without a sign-in (anyone who reaches the port sees every dashboard) |
+| `PROMETHEUS_RETENTION` | 15d | How long metrics are kept; shorter deletes older data |
 | `NETBOX_PORT`, `NETBOX_URL` | 8001 | Bundled NetBox port and the address Core calls |
 | `NETBOX_SUPERUSER_*`, `NETBOX_DB_PASSWORD`, `NETBOX_REDIS_PASSWORD`, `NETBOX_SECRET_KEY`, `NETBOX_API_TOKEN`, `NETBOX_API_TOKEN_PEPPER` | install | NetBox account, database and API token (copies from secrets) |
 | `LIBRENMS_URL` | http://127.0.0.1:8000 | Where Core calls LibreNMS |

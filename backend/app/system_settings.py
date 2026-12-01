@@ -158,6 +158,8 @@ REGISTRY: tuple[SettingDef, ...] = (
     _e("GRAFANA_PUBLIC_URL", "network", "Grafana (public link)", effective=lambda: settings.grafana_public_url, test="grafana"),
     _y("logging.loki.enabled", "network", "Use Loki logs as evidence", "bool", effective=lambda: settings.loki_enabled),
     _y("grafana.enabled", "network", "Show Grafana links", "bool", effective=lambda: settings.grafana_enabled),
+    _s("GRAFANA_ADMIN_PASSWORD", "network", "Grafana admin password",
+       help="./forgesre settings set-secret GRAFANA_ADMIN_PASSWORD also changes it in the running Grafana (user admin)."),
     _y("monitoring.snmp.enabled", "network", "SNMP monitoring", "bool", effective=lambda: settings.snmp_enabled, test="snmp"),
     _y("monitoring.snmp.exporter_url", "network", "snmp_exporter URL", "url", effective=lambda: settings.snmp_exporter_url),
     _y("monitoring.snmp.module", "network", "Default SNMP module", effective=lambda: settings.snmp_module),

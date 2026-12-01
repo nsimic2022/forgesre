@@ -99,7 +99,7 @@ def test_compose_netbox_is_optional_profile():
     assert "DROP DATABASE" not in upsert.upper()
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "mailpit" not in compose.lower()
-    assert "GF_AUTH_ANONYMOUS_ENABLED" in compose
+    assert "GF_AUTH_ANONYMOUS_ENABLED: ${GRAFANA_ANONYMOUS:-false}" in compose
     assert "GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer" in compose
     assert "forgesre-overview.json" in compose
     assert "profiles: [netbox]" in compose[compose.index("  netbox:"):compose.index("  llm:")]
