@@ -223,3 +223,9 @@ first install, run the template once on a test incident and look at the executio
 | `./forgesre flow kestra` / Settings › Integrations › Automations (Kestra) › Flow and log | Settings → DNS → TCP → Kestra → each flow exists → deliveries; callback URL → calls back → results reported |
 | `./forgesre doctor` | "Automations" row: off, OK, Kestra not answering, or undelivered events |
 | Incident page | The **Automations** card: category and each run with its steps |
+
+Kestra needs a minute or two on first start; `flow kestra` shows "No answer" until then. If it keeps
+restarting (`docker compose --profile automation ps kestra` shows "Up N seconds"), read
+`docker compose --profile automation logs --tail 80 kestra`. Its storage volume is handed to the
+`kestra` user by the one-shot `kestra-init` container before every start; if that failed,
+`docker compose --profile automation logs kestra-init` says why.

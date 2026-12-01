@@ -706,8 +706,21 @@ _COMPOSE_IMAGE_PINS = {
     "mailserver": "ghcr.io/docker-mailserver/docker-mailserver:15.1.0",
     "roundcube": "roundcube/roundcubemail:1.6.11-apache",
     "kestra-db": "postgres:16-alpine",
+    "kestra-init": "kestra/kestra:v2.0.10",
     "kestra": "kestra/kestra:v2.0.10",
 }
+
+
+def test_kestra_storage_is_given_to_the_kestra_user_before_start():
+    """A new named volume belongs to root; Kestra runs as "kestra" and must create /app/storage/plugins."""
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    init, kestra = services["kestra-init"], services["kestra"]
+    assert init["image"] == kestra["image"] and init["profiles"] == ["automation"]
+    assert "chown -R kestra:kestra /app/storage" in " ".join(init["entrypoint"])
+    assert init["volumes"] == ["kestra-storage:/app/storage"] and init["network_mode"] == "none"
+    assert "env_file" not in init and init["restart"] == "no"
+    assert kestra["depends_on"]["kestra-init"] == {"condition": "service_completed_successfully"}
+    assert "user" not in kestra  # Kestra itself stays non-root
 
 
 def test_compose_and_mailbox_image_pins():
